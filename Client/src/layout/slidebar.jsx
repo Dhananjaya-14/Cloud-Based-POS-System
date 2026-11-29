@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FaBox, FaBoxOpen, FaChartBar, FaChartLine, FaClipboardList, FaCodeBranch, FaExchangeAlt, FaFileAlt, FaLock, FaMoneyBill, FaSignOutAlt, FaStore, FaTable, FaTag, FaTachometerAlt, FaTrashAlt, FaTruck, FaUndo, FaUsers, FaWifi, FaChevronDown, FaChevronUp, FaCog, FaSignInAlt } from "react-icons/fa";
-import { PiInvoiceBold } from "react-icons/pi";
+import { FaBox, FaBoxOpen, FaChartBar, FaChartLine, FaClipboardList, FaCodeBranch, FaExchangeAlt, FaFileAlt, FaLock, FaMoneyBill, FaSignOutAlt, FaStore, FaTable, FaTag, FaTachometerAlt, FaTrashAlt, FaTruck, FaUndo, FaUsers, FaWifi } from "react-icons/fa";
+import { FiArchive, FiChevronDown, FiLayout, FiShoppingBag, FiBarChart2, FiBriefcase, FiClipboard, FiCreditCard, FiFileText, FiGrid, FiHome, FiLogOut, FiSettings, FiTag, FiTruck, FiUsers, FiFile } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useToast, ToastContainer } from "../components/super-admin/Toast";
@@ -40,137 +40,76 @@ const Slidebar = ({ isOpen = true, setIsOpen, isSuperAdmin, superAdmin: superAdm
     return false;
   };
   const item = (icon, label, target, disabled = false, onClick) => {
-    const isCurrent = active(target);
-    const content = (
-      <>
-        <span className="text-base flex-shrink-0">{icon}</span>
-        <span className="flex-1 text-sm font-medium">{label}</span>
-        {disabled && <FaLock size={12} />}
-      </>
-    );
-    if (disabled) {
-      return (
-        <button
-          type="button"
-          key={label}
-          className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[#4B5A6E] opacity-60"
-          onClick={() => toast.info("Upgrade Required", `Your current package doesn't include ${label}.`)}
-        >
-          {content}
-        </button>
-      );
-    }
-    return (
-      <Link
-        key={label}
-        to={target}
-        onClick={(event) => {
-          if (window.innerWidth < 1024) setIsOpen?.(false);
-          onClick?.(event);
-        }}
-        className={`mb-1 flex items-center gap-3 rounded-lg px-3 py-2.5 no-underline transition-colors ${
-          isCurrent
-            ? "bg-[#0E3B5C] text-white font-medium"
-            : "text-[#8B9BB4] hover:bg-[#112A3C] hover:text-white"
-        }`}
-      >
-        {content}
-      </Link>
-    );
+    const content = <><span className="flex text-[17px] opacity-85">{icon}</span><span className="flex-1">{label}</span>{disabled && <FaLock size={12} />}</>;
+    const base = "relative mb-0.5 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13.5px] no-underline transition-colors";
+    if (disabled) return <button type="button" key={label} className={`${base} font-medium text-white/40`} onClick={() => toast.info("Upgrade Required", `Your current package doesn't include ${label}.`)}>{content}</button>;
+    const isActive = active(target);
+    return <Link key={label} to={target} onClick={(event) => { if (window.innerWidth < 1024) setIsOpen?.(false); onClick?.(event); }} className={`${base} ${isActive ? "bg-[#0F9B8E]/[0.18] font-semibold text-white" : "font-medium text-white/[0.68] hover:bg-white/[0.06] hover:text-white"}`}>{isActive && <span className="absolute -left-4 bottom-2 top-2 w-[3px] rounded-sm bg-[#4FC5B7]" />}{content}</Link>;
   };
-  const section = (label) => <div className="mb-2 mt-6 px-3 text-[10px] font-semibold uppercase tracking-[1.5px] text-[#5A6D85]">{label}</div>;
-  const inventoryPaths = [
-    "/branch-admin/inventory",
-    "/branch-admin/raw-ingredient",
-    "/branch-admin/suppliers",
-    "/branch-admin/waste-management",
-    "/branch-admin/return-management",
-    "/branch-admin/recipe-mapper",
-  ];
-  const isInventoryActive = inventoryPaths.some((target) => active(target));
-  const [inventoryOpen, setInventoryOpen] = useState(isInventoryActive);
-
-  const inventorySubItems = [
-    { label: "Inventory", target: "/branch-admin/inventory" },
-    { label: "Add Inventory Item", target: "/branch-admin/raw-ingredient" },
-    { label: "Supplier Directory", target: "/branch-admin/suppliers" },
-    { label: "Waste Management", target: "/branch-admin/waste-management" },
-    { label: "Return Management", target: "/branch-admin/return-management" },
-    { label: "Recipe Mapper", target: "/branch-admin/recipe-mapper" },
-  ];
-
-  const branchInventoryAccordion = !locked("has_inventory") && (
-    <div key="inventory-group" className="mb-1">
-      <button
-        type="button"
-        onClick={() => setInventoryOpen((prev) => !prev)}
-        className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left transition-colors cursor-pointer ${
-          isInventoryActive
-            ? "bg-[#112A3C] text-white font-medium"
-            : "text-[#8B9BB4] hover:bg-[#112A3C] hover:text-white"
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <span className="text-base"><FaClipboardList /></span>
-          <span className="text-sm font-medium">InventoryManagement</span>
-        </div>
-        <span className="text-xs text-gray-400">
-          {inventoryOpen ? <FaChevronUp size={11} /> : <FaChevronDown size={11} />}
-        </span>
+  const section = (label) => <div className="mb-2 mt-[18px] px-2.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-white/35">{label}</div>;
+  // Collapsible sidebar group (Branch Admin): opens automatically when one of its pages is active
+  const [openGroups, setOpenGroups] = useState({});
+  const group = (key, icon, label, children) => {
+    const links = children.filter(Boolean);
+    if (links.length === 0) return null;
+    const childActive = links.some((child) => active(child.target));
+    const isOpen = openGroups[key] ?? childActive;
+    return <div key={key} className="mb-0.5">
+      <button type="button" onClick={() => setOpenGroups((prev) => ({ ...prev, [key]: !isOpen }))} aria-expanded={isOpen} className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13.5px] transition-colors ${childActive ? "bg-[#0F9B8E]/[0.18] font-semibold text-white" : "font-medium text-white/[0.68] hover:bg-white/[0.06] hover:text-white"}`}>
+        {childActive && <span className="absolute -left-4 bottom-2 top-2 w-[3px] rounded-sm bg-[#4FC5B7]" />}
+        <span className="flex text-[17px] opacity-85">{icon}</span>
+        <span className="flex-1">{label}</span>
+        <FiChevronDown size={14} className={`flex-shrink-0 opacity-70 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
-      {inventoryOpen && (
-        <div className="mt-1 flex flex-col space-y-1 pl-9 pr-2">
-          {inventorySubItems.map((sub) => {
-            const isSubActive = active(sub.target);
-            return (
-              <Link
-                key={sub.target}
-                to={sub.target}
-                onClick={(event) => {
-                  if (window.innerWidth < 1024) setIsOpen?.(false);
-                }}
-                className={`rounded-md px-3 py-1.5 text-xs transition-colors no-underline block ${
-                  isSubActive
-                    ? "bg-[#16364f] text-white font-bold"
-                    : "text-[#8B9BB4] hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                {sub.label}
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-
+      {isOpen && <div className="mb-1 mt-0.5 flex flex-col">
+        {links.map((child) => {
+          const isChildActive = active(child.target);
+          return <Link key={child.target} to={child.target} onClick={() => { if (window.innerWidth < 1024) setIsOpen?.(false); }} className={`rounded-md py-2 pl-[41px] pr-3 text-[12.5px] no-underline transition-colors ${isChildActive ? "font-semibold text-[#4FC5B7]" : "text-white/55 hover:text-white"}`}>{child.label}</Link>;
+        })}
+      </div>}
+    </div>;
+  };
+  const hasInventory = !locked("has_inventory");
+  const hasReports = !locked("has_reports");
   const branchItems = [
-    item(<FaTachometerAlt />, t("branch_admin.dashboard_overview", "Dashboard Overview"), "/branch-admin/dashboard"),
-    item(<FaBoxOpen />, t("branch_admin.product", "Product"), "/branch-admin/products"),
-    item(<FaUsers />, t("branch_admin.user_management", "User Management"), "/branch-admin/users"),
-    branchInventoryAccordion,
-    item(<FaTable />, t("branch_admin.table_management", "Table Management"), "/branch-admin/tables"),
-    item(<FaExchangeAlt />, t("branch_admin.transactions", "Transactions"), "/branch-admin/transactions"),
-    item(<FaChartLine />, t("branch_admin.sales_revenue", "Sales & Revenue"), "/branch-admin/sales-revenue"),
-    item(<FaChartBar />, t("branch_admin.cashier_performance", "Cashier Performance"), "/branch-admin/cashier-performance"),
-    !locked("has_inventory") && item(<FaSignInAlt />, t("branch_admin.return_management", "Return Management"), "/branch-admin/return-management"),
-    !locked("has_reports") && item(<FaFileAlt />, t("branch_admin.sales_summary", "Sales summary"), "/branch-admin/summary-sales"),
-    !locked("has_reports") && item(<FaFileAlt />, t("branch_admin.product_sales", "Product Sales"), "/branch-admin/summary-productsales"),
-    !locked("has_reports") && item(<FaFileAlt />, t("branch_admin.raw_material_stock_report", "Raw Material Stock Report"), "/branch-admin/raw-material-stock"),
-    !locked("has_reports") && item(<FaFileAlt />, t("branch_admin.raw_material_consumption_report", "Raw Material Consumption Report"), "/branch-admin/raw-material-consumption"),
+    item(<FiGrid />, t("branch_admin.dashboard_overview", "Dashboard Overview"), "/branch-admin/dashboard"),
+    item(<FiShoppingBag />, t("branch_admin.product", "Product"), "/branch-admin/products"),
+    item(<FiUsers />, t("branch_admin.user_management", "User Management"), "/branch-admin/users"),
+    group("inventory", <FiArchive />, t("branch_admin.inventory_management", "Inventory Management"), [
+      hasInventory && { label: t("branch_admin.inventory_overview", "Inventory Overview"), target: "/branch-admin/inventory" },
+      hasInventory && { label: t("branch_admin.supplier_directory", "Supplier Directory"), target: "/branch-admin/suppliers" },
+      hasInventory && { label: t("branch_admin.add_inventory_item", "Add Inventory Item"), target: "/branch-admin/raw-ingredient" },
+      hasInventory && { label: t("branch_admin.recipe_mapper", "Recipe Mapper"), target: "/branch-admin/recipe-mapper" },
+      hasInventory && { label: t("branch_admin.waste_management", "Waste Management"), target: "/branch-admin/waste-management" },
+      hasInventory && { label: t("branch_admin.return_management", "Return Management"), target: "/branch-admin/return-management" },
+    ]),
+    item(<FiLayout />, t("branch_admin.table_management", "Table Management"), "/branch-admin/tables"),
+    group("statistics", <FiBarChart2 />, t("branch_admin.statistics", "Statistics"), [
+      { label: t("branch_admin.sales_revenue", "Sales & Revenue"), target: "/branch-admin/sales-revenue" },
+      { label: t("branch_admin.cashier_performance", "Cashier Performance"), target: "/branch-admin/cashier-performance" },
+    ]),
+    item(<FiCreditCard />, t("branch_admin.transactions", "Transactions"), "/branch-admin/transactions"),
+    group("reports", <FiFileText />, t("branch_admin.reports", "Reports"), [
+      hasReports && { label: t("branch_admin.sales_summary", "Sales Summary"), target: "/branch-admin/summary-sales" },
+      hasReports && { label: t("branch_admin.product_sales", "Product Sales"), target: "/branch-admin/summary-productsales" },
+      hasReports && { label: t("branch_admin.raw_material_stock_report", "Raw Material Stock Report"), target: "/branch-admin/raw-material-stock" },
+      hasReports && { label: t("branch_admin.raw_material_consumption_report", "Raw Material Consumption Report"), target: "/branch-admin/raw-material-consumption" },
+    ]),
   ].filter(Boolean);
-  const adminItems = [
-    item(<FaTachometerAlt />, t("company_admin.dashboard", "Dashboard"), "/admin/dashboard"),
-    item(<FaStore />, t("company_admin.branches", "Branches"), "/branches"),
-    item(<FaBox />, t("company_admin.products", "Products"), "/admin/products"),
-    item(<FaUsers />, t("company_admin.user_management", "User Management"), "/users"),
-    item(<FaChartBar />, t("company_admin.statistics", "Statistics"), "/admin/statistics"),
-    item(<FaMoneyBill />, t("company_admin.transactions", "Transactions"), "/admin/transactions"),
-    !locked("has_promotions") && item(<FaTag />, t("company_admin.promotions", "Promotions"), "/admin/promotions"),
-    !locked("has_inventory") && item(<FaTruck />, t("company_admin.suppliers", "Suppliers"), "/admin/suppliers"),
-    !locked("has_reports") && item(<FaChartLine />, t("branch_admin.branch_wise_sales_report", "Branch Wise Sales Report"), "/admin/sales-details"),
-    item(<FaClipboardList />, t("company_admin.activity_log", "Activity Log"), "/admin/activity-log"),
-    item(<PiInvoiceBold />, t("company_admin.invoice_settings", "Invoice Settings"), "/admin/bill-settings"),
+  const adminMainItems = [
+    item(<FiGrid />, t("company_admin.dashboard", "Dashboard"), "/admin/dashboard"),
+    item(<FiHome />, t("company_admin.branches", "Branches"), "/branches"),
+    item(<FiBriefcase />, t("company_admin.products", "Products"), "/admin/products"),
+    item(<FiUsers />, t("company_admin.user_management", "User Management"), "/users"),
+  ];
+  const adminInsightItems = [
+    item(<FiBarChart2 />, t("company_admin.statistics", "Statistics"), "/admin/statistics"),
+    item(<FiCreditCard />, t("company_admin.transactions", "Transactions"), "/admin/transactions"),
+    !locked("has_promotions") && item(<FiTag />, t("company_admin.promotions", "Promotions"), "/admin/promotions"),
+    !locked("has_inventory") && item(<FiTruck />, t("company_admin.suppliers", "Suppliers"), "/admin/suppliers"),
+    !locked("has_reports") && item(<FiFileText />, t("company_admin.reports", "Reports"), "/admin/sales-details"),
+    item(<FiClipboard />, t("company_admin.activity_log", "Activity Log"), "/admin/activity-log"),
+    item(<FiFile />, t("company_admin.invoice_settings", "Invoice Settings"), "/admin/bill-settings"),
   ].filter(Boolean);
   const superItems = [
     item(<FaTachometerAlt />, "Dashboard", "/dashboard"),
@@ -180,12 +119,21 @@ const Slidebar = ({ isOpen = true, setIsOpen, isSuperAdmin, superAdmin: superAdm
     item(<FaClipboardList />, "Activity Log", "/super-admin/activity-log"),
     item(<FaBox />, "Package Management", "/super-admin/packages"),
   ];
-  const items = superAdmin ? superItems : branchAdmin ? branchItems : adminItems;
-  return <><aside className={`fixed bottom-0 left-0 top-0 z-40 flex w-[250px] flex-col justify-between overflow-y-auto bg-[#081321] p-6 text-white transition-transform lg:translate-x-0 ${isOpen ? "translate-x-0" : "-translate-x-full"}`}>
-    <div><div className="mb-4 flex items-center gap-3 pl-1"><div className="flex h-[34px] w-[34px] items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-600"><FaWifi size={18} /></div><h2 className="m-0 text-lg font-bold"><span>SLT</span> <span className="text-emerald-500">POS</span></h2></div>{section("MAIN")}{items}</div>
-    <div className="space-y-1">
-      {branchAdmin && item(<FaCog />, t("branch_admin.settings", "Settings"), "/branch-admin/settings")}
-      {item(<FaSignOutAlt />, t("company_admin.log_out", "Log Out"), "/logout", false, (event) => { event.preventDefault(); logout(); })}
+  const isCompanyAdmin = !superAdmin && !branchAdmin;
+  const navContent = superAdmin
+    ? <>{section("Main")}{superItems}</>
+    : branchAdmin
+    ? <>{section("Main")}{branchItems}</>
+    : <>{section("Main")}{adminMainItems}{section("Insights")}{adminInsightItems}</>;
+  return <><aside className={`fixed bottom-0 left-0 top-0 z-40 flex w-[240px] flex-col overflow-y-auto bg-[#071E38] px-4 py-[26px] text-white transition-transform lg:translate-x-0 ${isOpen ? "translate-x-0" : "-translate-x-full"}`}>
+    <div className="mb-[18px] flex items-center gap-2.5 px-2.5">
+      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#0F9B8E] to-[#3CAE49]"><FaWifi size={16} /></div>
+      <h2 className="m-0 text-[15px] font-bold tracking-[0.01em]"><span>SLT</span> <span className="text-[#3CAE49]">POS</span></h2>
+    </div>
+    <nav>{navContent}</nav>
+    <div className="mt-auto border-t border-white/[0.08] pt-3">
+      {(isCompanyAdmin || branchAdmin) && <button type="button" className="relative mb-0.5 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13.5px] font-medium text-white/[0.68] transition-colors hover:bg-white/[0.06] hover:text-white" onClick={() => toast.info("Coming soon", "The Settings page is not available yet.")}><span className="flex text-[17px] opacity-85"><FiSettings /></span><span className="flex-1">{t("company_admin.settings", "Settings")}</span></button>}
+      {item(<FiLogOut />, t("company_admin.log_out", "Log Out"), "/logout", false, (event) => { event.preventDefault(); logout(); })}
     </div>
   </aside><ToastContainer toasts={toasts} removeToast={removeToast} /></>;
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaBell, FaBars, FaTimes, FaUserCircle } from "react-icons/fa";
+import { FaBars, FaTimes } from "react-icons/fa";
+import { FiBell } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import { getBranchById } from "../services/api";
 import { connectSocket, getSocket, SOCKET_EVENTS } from "../services/socket";
@@ -154,10 +155,13 @@ const Header = ({ title = "Dashboard", subtitle, variant = "app", toggleSidebar 
       const l = user?.u_lname?.[0] || "";
       return (f + l).toUpperCase() || "KS";
     }
-    const parts = (displayName || "").trim().split(/\s+/);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return (parts[0]?.[0] || "KS").toUpperCase();
+    const parts = String(displayName).trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "KS";
   }, [user, displayName]);
+
+  // Branch users get their branch as the subtitle automatically (e.g. "Kadawatha branch")
+  const branchSubtitle = branchName ? (/branch/i.test(branchName) ? branchName : `${branchName} branch`) : "";
+  const headerSubtitle = subtitle !== undefined ? subtitle : (user?.b_id ? branchSubtitle : (branchName ? `${branchName} branch` : ""));
 
   if (variant === "register") {
     return <div className="w-full bg-gradient-to-r from-[#0056A2] via-[#00B4EB] to-[#50B748] px-5 py-2 text-xs text-white">SLT POS</div>;
@@ -166,13 +170,13 @@ const Header = ({ title = "Dashboard", subtitle, variant = "app", toggleSidebar 
   const effectiveSubtitle = subtitle !== undefined ? subtitle : (branchName ? `${branchName} branch` : "");
 
   return (
-    <header className="relative flex h-[70px] w-full items-center justify-between bg-gradient-to-r from-[#0B192C] from-25% via-[#00B4EB] via-65% to-[#55D24B] px-5 text-white shadow-sm">
-      <div className="flex items-center gap-4">
+    <header className="relative flex h-[70px] w-full items-center justify-between bg-gradient-to-r from-[#0B192C] from-25% via-[#00B4EB] via-65% to-[#55D24B] px-5 text-white shadow-sm lg:px-9">
+      <div className="flex min-w-0 items-center gap-4">
         {toggleSidebar && <button type="button" className="lg:hidden" onClick={toggleSidebar} aria-label="Toggle sidebar"><FaBars size={22} /></button>}
-        <div>
-          <h2 className="m-0 text-xl font-bold tracking-tight text-white leading-tight">{title}</h2>
-          {effectiveSubtitle && (
-            <p className="m-0 text-xs text-white/80 font-normal leading-tight mt-0.5">{effectiveSubtitle}</p>
+        <div className="min-w-0">
+          <h2 className="m-0 truncate text-xl font-bold tracking-tight text-white leading-tight">{title}</h2>
+          {headerSubtitle && (
+            <p className="m-0 truncate text-xs text-white/80 font-normal leading-tight mt-0.5">{headerSubtitle}</p>
           )}
         </div>
       </div>
