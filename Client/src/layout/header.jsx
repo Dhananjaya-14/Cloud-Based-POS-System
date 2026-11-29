@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaBars, FaTimes } from "react-icons/fa";
+import { FaBars, FaBell, FaTimes } from "react-icons/fa";
 import { FiBell } from "react-icons/fi";
 import { useAuth } from "../context/AuthContext";
 import { getBranchById } from "../services/api";
