@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FaBox, FaBoxOpen, FaChartBar, FaChartLine, FaClipboardList, FaCodeBranch, FaExchangeAlt, FaFileAlt, FaLock, FaMoneyBill, FaSignOutAlt, FaStore, FaTable, FaTag, FaTachometerAlt, FaTrashAlt, FaTruck, FaUndo, FaUsers, FaWifi } from "react-icons/fa";
-import { FiArchive, FiChevronDown, FiLayout, FiShoppingBag, FiBarChart2, FiBriefcase, FiClipboard, FiCreditCard, FiFileText, FiGrid, FiHome, FiLogOut, FiSettings, FiTag, FiTruck, FiUsers, FiFile } from "react-icons/fi";
+import { FiArchive, FiChevronDown, FiLayout, FiShoppingBag, FiBarChart2, FiBriefcase, FiClipboard, FiCreditCard, FiFileText, FiGrid, FiHome, FiLogIn, FiLogOut, FiPlus, FiSettings, FiTag, FiTrash2, FiTrendingUp, FiTruck, FiUsers, FiFile } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useToast, ToastContainer } from "../components/super-admin/Toast";
@@ -75,26 +75,20 @@ const Slidebar = ({ isOpen = true, setIsOpen, isSuperAdmin, superAdmin: superAdm
     item(<FiGrid />, t("branch_admin.dashboard_overview", "Dashboard Overview"), "/branch-admin/dashboard"),
     item(<FiShoppingBag />, t("branch_admin.product", "Product"), "/branch-admin/products"),
     item(<FiUsers />, t("branch_admin.user_management", "User Management"), "/branch-admin/users"),
-    group("inventory", <FiArchive />, t("branch_admin.inventory_management", "Inventory Management"), [
-      hasInventory && { label: t("branch_admin.inventory_overview", "Inventory Overview"), target: "/branch-admin/inventory" },
-      hasInventory && { label: t("branch_admin.supplier_directory", "Supplier Directory"), target: "/branch-admin/suppliers" },
-      hasInventory && { label: t("branch_admin.add_inventory_item", "Add Inventory Item"), target: "/branch-admin/raw-ingredient" },
-      hasInventory && { label: t("branch_admin.recipe_mapper", "Recipe Mapper"), target: "/branch-admin/recipe-mapper" },
-      hasInventory && { label: t("branch_admin.waste_management", "Waste Management"), target: "/branch-admin/waste-management" },
-      hasInventory && { label: t("branch_admin.return_management", "Return Management"), target: "/branch-admin/return-management" },
-    ]),
-    item(<FiLayout />, t("branch_admin.table_management", "Table Management"), "/branch-admin/tables"),
-    group("statistics", <FiBarChart2 />, t("branch_admin.statistics", "Statistics"), [
-      { label: t("branch_admin.sales_revenue", "Sales & Revenue"), target: "/branch-admin/sales-revenue" },
-      { label: t("branch_admin.cashier_performance", "Cashier Performance"), target: "/branch-admin/cashier-performance" },
-    ]),
+    hasInventory && item(<FiArchive />, t("branch_admin.inventory_management", "Inventory Management"), "/branch-admin/inventory"),
+    hasInventory && item(<FiTruck />, t("branch_admin.supplier_directory", "Supplier Directory"), "/branch-admin/suppliers"),
+    hasInventory && item(<FiPlus />, t("branch_admin.add_inventory_item", "Add Inventory Item"), "/branch-admin/raw-ingredient"),
+    hasInventory && item(<FiClipboard />, t("branch_admin.recipe_mapper", "Recipe Mapper"), "/branch-admin/recipe-mapper"),
     item(<FiCreditCard />, t("branch_admin.transactions", "Transactions"), "/branch-admin/transactions"),
-    group("reports", <FiFileText />, t("branch_admin.reports", "Reports"), [
-      hasReports && { label: t("branch_admin.sales_summary", "Sales Summary"), target: "/branch-admin/summary-sales" },
-      hasReports && { label: t("branch_admin.product_sales", "Product Sales"), target: "/branch-admin/summary-productsales" },
-      hasReports && { label: t("branch_admin.raw_material_stock_report", "Raw Material Stock Report"), target: "/branch-admin/raw-material-stock" },
-      hasReports && { label: t("branch_admin.raw_material_consumption_report", "Raw Material Consumption Report"), target: "/branch-admin/raw-material-consumption" },
-    ]),
+    item(<FiBarChart2 />, t("branch_admin.sales_revenue", "Sales & Revenue"), "/branch-admin/sales-revenue"),
+    item(<FiTrendingUp />, t("branch_admin.cashier_performance", "Cashier Performance"), "/branch-admin/cashier-performance"),
+    item(<FiLayout />, t("branch_admin.table_management", "Table Management"), "/branch-admin/tables"),
+    hasInventory && item(<FiTrash2 />, t("branch_admin.waste_management", "Waste Management"), "/branch-admin/waste-management"),
+    hasInventory && item(<FiLogIn />, t("branch_admin.return_management", "Return Management"), "/branch-admin/return-management"),
+    hasReports && item(<FiFileText />, t("branch_admin.sales_summary", "Sales summary"), "/branch-admin/summary-sales"),
+    hasReports && item(<FiFileText />, t("branch_admin.product_sales", "Product Sales"), "/branch-admin/summary-productsales"),
+    hasReports && item(<FiFileText />, t("branch_admin.raw_material_stock_report", "Raw Material Stock Report"), "/branch-admin/raw-material-stock"),
+    hasReports && item(<FiFile />, t("branch_admin.raw_material_consumption_report", "Raw Material Consumption Report"), "/branch-admin/raw-material-consumption"),
   ].filter(Boolean);
   const adminMainItems = [
     item(<FiGrid />, t("company_admin.dashboard", "Dashboard"), "/admin/dashboard"),
