@@ -365,7 +365,7 @@ function App() {
       <Route
         path="/branch-admin/dashboard"
         element={
-          <ProtectedRoute allowedRoles={[1]}>
+          <ProtectedRoute allowedRoles={[1, 2, 6, 9]}>
             <BranchAdminDashboard />
           </ProtectedRoute>
         }
@@ -437,7 +437,7 @@ function App() {
       <Route
         path="/branch-admin/waste-management"
         element={
-          <ProtectedRoute allowedRoles={[1, 2]} requiredFeature="has_inventory">
+          <ProtectedRoute allowedRoles={[1, 2, 6, 9]}>
             <WasteManagement />
           </ProtectedRoute>
         }
@@ -578,12 +578,10 @@ function App() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/" />} />
-
       <Route
         path="/branch-admin/summary-sales"
         element={
-          <ProtectedRoute allowedRoles={[1]} requiredFeature="has_reports">
+          <ProtectedRoute allowedRoles={[1, 2, 6, 9]}>
             <SalesSummaryReport />
           </ProtectedRoute>
         }
@@ -656,6 +654,7 @@ function App() {
         }
       />
 
+      <Route path="*" element={<Navigate to="/" />} />
 
       </Routes>
     </>
