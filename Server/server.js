@@ -6,6 +6,7 @@ import { initializeSocket } from "./utils/socket.js";
 import { activityLogger } from "./middleware/activityLogger.js";
 import returnRoutes from "./routes/returnRoutes.js";
 import { checkDatabaseConnection } from "./config/database.js";
+import { ensureRefreshTokenTable } from "./utils/tokenService.js";
 
 
 
@@ -186,5 +187,13 @@ initializeSocket(httpServer);
 
 httpServer.listen(PORT, async () => {
   console.log(`Server running on port ${PORT}`);
-  await checkDatabaseConnection();
+  const dbOk = await checkDatabaseConnection();
+  if (dbOk) {
+    try {
+      await ensureRefreshTokenTable();
+      console.log("✓ RefreshToken table ready");
+    } catch (err) {
+      console.error(`✗ Could not prepare RefreshToken table: ${err.message}`);
+    }
+  }
 });

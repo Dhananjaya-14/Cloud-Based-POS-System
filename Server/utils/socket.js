@@ -1,5 +1,5 @@
 // Server/utils/socket.js
-import jwt from "jsonwebtoken";
+import { verifyAccessToken } from "./tokenService.js";
 import { Server } from "socket.io";
 import { ROLES } from "../middleware/authMiddleware.js";
 
@@ -167,7 +167,7 @@ export const initializeSocket = (httpServer) => {
         return next(new Error("JWT_SECRET is not configured."));
       }
 
-      socket.user = jwt.verify(token, process.env.JWT_SECRET);
+      socket.user = verifyAccessToken(token);
       return next();
     } catch (error) {
       console.error("Socket auth error:", error.message);
