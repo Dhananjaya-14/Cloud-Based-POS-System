@@ -268,7 +268,7 @@ const WasteManagement = () => {
   const proCount = wasteRecords.filter(r => r.pro_id).length;
 
   return (
-    <div className="font-sans bg-[#FAF8F5] min-h-screen">
+    <div className="font-inter bg-[#FAF8F5] min-h-screen">
       <Sidebar />
       {toast.show && <ToastMessage message={toast.message} type={toast.type} onClose={() => setToast({
         ...toast,
@@ -284,10 +284,10 @@ const WasteManagement = () => {
             {/* Header Section */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
-                <h1 className="text-2xl font-bold text-[#0B192C] tracking-tight">{t("branch_admin.waste_management", "Waste Management")}</h1>
-                <p className="text-sm text-gray-500 mt-1">{t("branch_admin.track_and_manage_inventory_wastage", "Track and manage inventory wastage")}</p>
+                <h1 className="font-space text-2xl font-bold text-[#071E38] tracking-tight">{t("branch_admin.waste_management", "Waste Management")}</h1>
+                <p className="text-[13.5px] text-[#5B6470] mt-1">{t("branch_admin.track_and_manage_inventory_wastage", "Track and manage inventory wastage")}</p>
               </div>
-              <button onClick={() => setShowAddModal(true)} className="bg-[#0B192C] hover:bg-[#14263f] text-white px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-sm flex items-center gap-1.5 cursor-pointer">
+              <button onClick={() => setShowAddModal(true)} className="bg-[#0B192C] hover:bg-[#14263f] text-white px-4 py-2 rounded-lg font-space font-semibold text-[13.5px] transition-all shadow-sm flex items-center gap-1.5 cursor-pointer">
                 <span className="text-base font-bold leading-none">+</span>
                 <span>{t("branch_admin.record_waste", "Record Waste")}</span>
               </button>
@@ -301,7 +301,7 @@ const WasteManagement = () => {
             <div className="flex gap-2.5">
               <button
                 onClick={() => setTypeFilter("all")}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition cursor-pointer ${
                   typeFilter === "all"
                     ? "bg-[#0B192C] text-white shadow-sm"
                     : "bg-white text-gray-600 border border-[#E2DDD3] hover:bg-gray-50"
@@ -311,7 +311,7 @@ const WasteManagement = () => {
               </button>
               <button
                 onClick={() => setTypeFilter("rm")}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition cursor-pointer ${
                   typeFilter === "rm"
                     ? "bg-[#0B192C] text-white shadow-sm"
                     : "bg-white text-gray-600 border border-[#E2DDD3] hover:bg-gray-50"
@@ -321,7 +321,7 @@ const WasteManagement = () => {
               </button>
               <button
                 onClick={() => setTypeFilter("pro")}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition cursor-pointer ${
                   typeFilter === "pro"
                     ? "bg-[#0B192C] text-white shadow-sm"
                     : "bg-white text-gray-600 border border-[#E2DDD3] hover:bg-gray-50"
@@ -391,10 +391,10 @@ const WasteManagement = () => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                             </div>
-                            <h3 className="text-sm font-bold text-[#0B192C]">
+                            <h3 className="font-space text-[15px] font-bold text-[#071E38]">
                               {wasteRecords.length === 0 ? "No waste records found" : "No matching waste records"}
                             </h3>
-                            <p className="text-xs text-gray-400 mt-1 max-w-sm">
+                            <p className="text-[13px] text-gray-400 mt-1 max-w-sm">
                               {wasteRecords.length === 0
                                 ? "Records will appear here once you log wasted ingredients or finished products."
                                 : "Try adjusting your search or filter to find what you're looking for."}
@@ -406,23 +406,23 @@ const WasteManagement = () => {
                       filteredRecords.map((record) => (
                         <tr key={record.waste_id} className="hover:bg-[#FAF8F5]/60 transition-colors">
                           <td className="py-4 px-6">
-                            <span className="text-sm font-semibold text-[#0B192C]">
+                            <span className="font-space text-sm font-bold text-[#071E38]">
                               {record.rm_name || record.pro_name || "Unknown Item"}
                             </span>
                           </td>
-                          <td className="py-4 px-6 text-sm text-gray-600">
+                          <td className="py-4 px-6 text-[13.5px] text-slate-600">
                             {record.rm_id ? "Ingredient" : "Finished Product"}
                           </td>
-                          <td className="py-4 px-6 text-sm text-gray-700">
+                          <td className="py-4 px-6 font-space text-[13.5px] font-semibold text-[#071E38]">
                             {Number(record.waste_qty).toFixed(3)} {record.unit || (record.rm_id ? "unit" : "pcs")}
                           </td>
                           <td className="py-4 px-6">
-                            <span className="text-sm text-gray-500 truncate max-w-[220px] block" title={record.reason}>
-                              {record.reason || <span className="text-gray-400 italic text-xs">{t("branch_admin.no_reason_provided", "No reason provided")}</span>}
+                            <span className="text-[13.5px] text-slate-500 truncate max-w-[220px] block" title={record.reason}>
+                              {record.reason || <span className="text-gray-400 italic text-[13px]">{t("branch_admin.no_reason_provided", "No reason provided")}</span>}
                             </span>
                           </td>
                           <td className="py-4 px-6">
-                            <span className="text-sm text-gray-500 whitespace-nowrap">
+                            <span className="text-[13.5px] text-slate-500 whitespace-nowrap">
                               {new Date(record.recorded_at).toLocaleDateString("en-GB")}
                             </span>
                           </td>
@@ -464,7 +464,7 @@ const WasteManagement = () => {
     {showAddModal && <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden border border-[#E7E2D9]">
         <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-          <h2 className="text-lg font-bold text-[#0B192C]">{t("branch_admin.record_wastage", "Record Wastage")}</h2>
+          <h2 className="font-space text-lg font-bold text-[#071E38]">{t("branch_admin.record_wastage", "Record Wastage")}</h2>
           <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-1.5 rounded-lg transition-colors cursor-pointer">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -533,7 +533,7 @@ const WasteManagement = () => {
     {deleteTarget && <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-2xl w-full max-w-sm shadow-xl p-6 text-center border border-[#E7E2D9]">
         <div className="w-14 h-14 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 text-xl">🗑️</div>
-        <h3 className="text-lg font-bold text-[#0B192C] mb-2">{t("branch_admin.delete_waste_record", "Delete Waste Record?")}</h3>
+        <h3 className="font-space text-lg font-bold text-[#071E38] mb-2">{t("branch_admin.delete_waste_record", "Delete Waste Record?")}</h3>
         <p className="text-sm text-gray-500 mb-6">{t("branch_admin.this_will_remove_the_waste_record_for", "This will remove the waste record for")}{" "}
           <span className="font-semibold text-gray-800">{deleteTarget.rm_name || deleteTarget.pro_name}</span>{t("branch_admin.and_restore", "and restore")}{" "}{Number(deleteTarget.waste_qty).toFixed(3)} {deleteTarget.unit || 'unit'}{t("branch_admin.back_to_stock", "back to stock.")}</p>
         <div className="flex gap-3">
@@ -549,7 +549,7 @@ const WasteManagement = () => {
     {editTarget && <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden border border-[#E7E2D9]">
         <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-          <h2 className="text-lg font-bold text-[#0B192C]">{t("branch_admin.edit_waste_record", "Edit Waste Record")}</h2>
+          <h2 className="font-space text-lg font-bold text-[#071E38]">{t("branch_admin.edit_waste_record", "Edit Waste Record")}</h2>
           <button onClick={() => setEditTarget(null)} className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-1.5 rounded-lg transition-colors cursor-pointer">
             ✕
           </button>
