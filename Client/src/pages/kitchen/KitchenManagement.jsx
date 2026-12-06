@@ -668,10 +668,10 @@ const KitchenManagement = () => {
 				<div className="flex flex-col gap-3">
 					<div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
 						<div>
-							<div className="text-sm font-bold text-slate-900">
+							<div className="font-space text-[15px] font-bold text-[#071E38]">
 								{t("kitchen.ord", "ORD")}{String(order.or_id).padStart(5, "0")}
 							</div>
-							<div className="text-xs text-slate-500 font-normal mt-0.5">
+							<div className="text-[12.5px] text-[#5B6470] font-normal mt-0.5">
 								{String(t("kitchen." + (order.or_type || "takeaway").toLowerCase().replace(/-/g, "_").replace(/ /g, "_"), order.or_type || "takeaway")).toLowerCase()} | {order.or_time?.slice(0, 5) || "--:--"}
 							</div>
 						</div>
@@ -682,7 +682,7 @@ const KitchenManagement = () => {
 							>
 								{t("kitchen." + statusLabel.toLowerCase(), statusLabel)}
 							</span>
-							<span className="text-xs text-slate-400 flex items-center gap-1 font-normal">
+							<span className="text-[12.5px] text-[#5B6470] flex items-center gap-1 font-normal">
 								<FaClock className="text-slate-400 text-xs" />
 								<span>{order.or_time?.slice(0, 5) || "--:--"}</span>
 							</span>
@@ -696,27 +696,27 @@ const KitchenManagement = () => {
 					{(order.or_notes || order.or_addons || order.or_allergies) && (
 						<div className="flex flex-col gap-1.5 mt-0.5">
 							{order.or_allergies && (
-								<div className="flex items-center text-xs p-2.5 rounded-xl bg-[#FDECEB] text-rose-900">
-									<span className="font-bold text-[10px] text-rose-700 uppercase tracking-wide mr-2">
+								<div className="flex items-center text-[12.5px] p-2.5 rounded-xl bg-[#FDECEB] text-rose-900">
+									<span className="font-bold text-[11px] text-rose-700 uppercase tracking-wide mr-2">
 										{t("kitchen.allergies", "ALLERGIES").toUpperCase()}
 									</span>
-									<span className="font-medium text-xs">{order.or_allergies}</span>
+									<span className="font-medium text-[12.5px]">{order.or_allergies}</span>
 								</div>
 							)}
 							{order.or_addons && (
-								<div className="flex items-center text-xs p-2.5 rounded-xl bg-[#EBF3FC] text-sky-900">
-									<span className="font-bold text-[10px] text-sky-700 uppercase tracking-wide mr-2">
+								<div className="flex items-center text-[12.5px] p-2.5 rounded-xl bg-[#EBF3FC] text-sky-900">
+									<span className="font-bold text-[11px] text-sky-700 uppercase tracking-wide mr-2">
 										{t("kitchen.add_ons", "ADD-ONS").toUpperCase()}
 									</span>
-									<span className="font-medium text-xs">{order.or_addons}</span>
+									<span className="font-medium text-[12.5px]">{order.or_addons}</span>
 								</div>
 							)}
 							{order.or_notes && (
-								<div className="flex items-center text-xs p-2.5 rounded-xl bg-[#FAF3E8] text-amber-950">
-									<span className="font-bold text-[10px] text-[#8C531B] uppercase tracking-wide mr-2">
+								<div className="flex items-center text-[12.5px] p-2.5 rounded-xl bg-[#FAF3E8] text-amber-950">
+									<span className="font-bold text-[11px] text-[#8C531B] uppercase tracking-wide mr-2">
 										{t("kitchen.note", "NOTE").toUpperCase()}
 									</span>
-									<span className="font-medium text-xs text-slate-700">{order.or_notes}</span>
+									<span className="font-medium text-[12.5px] text-slate-700">{order.or_notes}</span>
 								</div>
 							)}
 						</div>
@@ -727,14 +727,14 @@ const KitchenManagement = () => {
 							<button
 								onClick={() => updateStatus(order.or_id, "preparing")}
 								disabled={updatingOrderId === order.or_id}
-								className="flex-1 py-2.5 rounded-xl bg-[#E6F7EB] text-[#16A34A] text-sm font-semibold hover:bg-[#D4F3DC] transition-colors cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
+								className="flex-1 py-2.5 rounded-xl bg-[#E6F7EB] text-[#16A34A] font-space text-sm font-semibold hover:bg-[#D4F3DC] transition-colors cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
 							>
 								{t("kitchen.accept", "Accept")}
 							</button>
 							<button
 								onClick={() => updateStatus(order.or_id, "cancelled")}
 								disabled={updatingOrderId === order.or_id}
-								className="flex-1 py-2.5 rounded-xl bg-[#FDECEB] text-[#E11D48] text-sm font-semibold hover:bg-[#FCD7D5] transition-colors cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
+								className="flex-1 py-2.5 rounded-xl bg-[#FDECEB] text-[#E11D48] font-space text-sm font-semibold hover:bg-[#FCD7D5] transition-colors cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
 							>
 								{t("kitchen.decline", "Decline")}
 							</button>
@@ -746,7 +746,7 @@ const KitchenManagement = () => {
 							<button
 								onClick={() => updateStatus(order.or_id, "completed")}
 								disabled={updatingOrderId === order.or_id}
-								className="w-full py-2.5 rounded-xl bg-[#22C55E] text-white text-sm font-semibold hover:bg-[#16A34A] transition-colors shadow-sm cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
+								className="w-full py-2.5 rounded-xl bg-[#22C55E] text-white font-space text-sm font-semibold hover:bg-[#16A34A] transition-colors shadow-sm cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
 							>
 								✓ {t("kitchen.ready", "Ready")}
 							</button>
@@ -780,9 +780,9 @@ const KitchenManagement = () => {
 						<span className={`transition-transform duration-200 ${colors.chevron}`}>
 							{isCollapsed ? <FaChevronDown size={12} /> : <FaChevronUp size={12} />}
 						</span>
-						<h2 className="text-sm font-bold text-slate-900">{title}</h2>
+						<h2 className="font-space text-base font-bold text-[#071E38]">{title}</h2>
 					</div>
-					<span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${colors.badge}`}>
+					<span className={`font-space text-xs font-bold px-2.5 py-0.5 rounded-full ${colors.badge}`}>
 						{ordersInColumn.length}
 					</span>
 				</button>
@@ -902,8 +902,8 @@ const KitchenManagement = () => {
 						/>
 					</div>
 					<div className="flex-1 min-w-0">
-						<div className="text-sm font-bold text-slate-900 truncate">{name}</div>
-						<div className="text-xs text-slate-500 font-normal mt-0.5">
+						<div className="font-space text-[14.5px] font-bold text-[#071E38] truncate">{name}</div>
+						<div className="text-[12.5px] text-[#5B6470] font-normal mt-0.5">
 							{t("kitchen.qty", "Qty:")} {quantity}
 						</div>
 					</div>
@@ -913,7 +913,7 @@ const KitchenManagement = () => {
 	};
 
 	return (
-		<div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+		<div className="min-h-screen bg-[#FAF8F5] font-inter flex flex-col">
 			{/* Kitchen Header - Hotel POS Branding & Profile Controls (TK002 & TK003) */}
 			<header className="relative flex h-[70px] w-full items-center justify-between bg-gradient-to-r from-[#0B192C] from-25% via-[#00B4EB] via-65% to-[#55D24B] px-5 text-white shadow-sm flex-none z-30">
 				<div className="flex items-center gap-3">
@@ -921,10 +921,10 @@ const KitchenManagement = () => {
 						<FaHome className="h-5 w-5" />
 					</div>
 					<div className="leading-tight">
-						<div className="text-base sm:text-[17px] font-semibold tracking-wide text-white">
+						<div className="font-space text-[21px] font-bold leading-tight text-white">
 							{t("cashier.hotel_pos", "Hotel POS")}
 						</div>
-						<div className="text-xs text-white/80">
+						<div className="text-[12.5px] text-white/75">
 							{t("cashier.point_of_sale_system", "Point of Sale System")}
 						</div>
 					</div>
@@ -985,9 +985,9 @@ const KitchenManagement = () => {
 						<div className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#0A5BAE]">
 							<FaUserCircle className="h-5 w-5" />
 						</div>
-						<div className="hidden leading-tight sm:block text-left">
-							<div className="text-sm font-semibold text-white">{displayName}</div>
-							<div className="text-[11px] text-white/80">
+						<div className="hidden leading-[1.3] sm:block text-left">
+							<div className="text-[13.5px] font-semibold text-white">{displayName}</div>
+							<div className="text-[11px] text-white/75">
 								{(user?.role_name || user?.role || user?.u_role || "Kitchen")} • {branchName || "Branch"}
 							</div>
 						</div>
@@ -996,7 +996,7 @@ const KitchenManagement = () => {
 					{/* Separate Navy Logout Button */}
 					<button
 						onClick={handleLogout}
-						className="inline-flex items-center gap-2 rounded-xl border border-black/20 bg-[#0B192C] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-[#071220]"
+						className="inline-flex items-center gap-2 rounded-xl border border-black/20 bg-[#0B192C] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#071220]"
 					>
 						<FaSignOutAlt className="h-3.5 w-3.5 text-white" />
 						<span className="hidden sm:inline">{t("auth.logout", "Logout")}</span>
@@ -1106,10 +1106,10 @@ const KitchenManagement = () => {
 					<div className="h-12 border-b border-slate-200/80 px-3 flex items-center justify-between bg-slate-50/70">
 						{isSidebarOpen ? (
 							<div className="flex items-center gap-2 overflow-hidden">
-								<span className="text-xs font-bold tracking-wider uppercase text-slate-700 truncate">
+								<span className="font-space text-[12px] font-bold tracking-[0.08em] uppercase text-[#071E38] truncate">
 									{t("kitchen.order_navigator", "ORDER NAVIGATOR")}
 								</span>
-								<span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">
+								<span className="font-space text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-[#071E38]">
 									{statusCounts.active}
 								</span>
 							</div>
@@ -1125,12 +1125,12 @@ const KitchenManagement = () => {
 					</div>
 
 					{isSidebarOpen && (
-						<div className="flex-1 overflow-y-auto p-2 space-y-1 text-xs">
+						<div className="flex-1 overflow-y-auto p-2.5 space-y-1 text-[13.5px]">
 							{/* All Orders Option */}
 							<button
 								type="button"
 								onClick={() => setSelectedView("all")}
-								className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-semibold transition ${
+								className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] font-semibold transition ${
 									selectedView === "all"
 										? "bg-slate-900 text-white shadow-sm"
 										: "text-slate-700 hover:bg-slate-100"
@@ -1141,7 +1141,7 @@ const KitchenManagement = () => {
 									{t("kitchen.all_orders", "All Orders")}
 								</span>
 								<span
-									className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+									className={`font-space text-[11px] font-bold px-2 py-0.5 rounded-full ${
 										selectedView === "all" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
 									}`}
 								>
@@ -1153,19 +1153,19 @@ const KitchenManagement = () => {
 							<button
 								type="button"
 								onClick={() => setSelectedView(selectedView === "active" ? "all" : "all")}
-								className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+								className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold transition cursor-pointer ${
 									selectedView === "all"
-										? "bg-slate-100 text-slate-900 font-bold"
+										? "bg-slate-100 text-[#071E38] font-bold"
 										: "text-slate-600 hover:bg-slate-100"
 								}`}
 							>
 								<span className="flex items-center gap-2">
 									<span className="w-2 h-2 rounded-full bg-slate-600" />
-									<span className="uppercase tracking-wide text-[11px] font-bold">
+									<span className="uppercase tracking-wide text-[11.5px] font-bold">
 										{t("kitchen.active_orders_upper", "ACTIVE ORDERS")}
 									</span>
 								</span>
-								<span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">
+								<span className="font-space text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-[#071E38]">
 									{statusCounts.active}
 								</span>
 							</button>
@@ -1189,12 +1189,12 @@ const KitchenManagement = () => {
 												e.stopPropagation();
 												setSelectedView(selectedView === "pending" ? "all" : "pending");
 											}}
-											className="font-bold text-xs uppercase tracking-wide text-amber-800 hover:underline"
+											className="font-space font-bold text-[12px] uppercase tracking-wide text-amber-800 hover:underline"
 										>
 											{t("kitchen.pending_upper", "PENDING")}
 										</span>
 									</div>
-									<span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+									<span className="font-space text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
 										{pendingOrders.length}
 									</span>
 								</div>
@@ -1202,7 +1202,7 @@ const KitchenManagement = () => {
 								{treeOpen.pending && (
 									<div className="ml-3 pl-2 border-l border-slate-200 space-y-0.5 mt-0.5 max-h-48 overflow-y-auto">
 										{pendingOrders.length === 0 ? (
-											<div className="text-[11px] text-slate-400 italic py-1 pl-1">
+											<div className="text-[12px] text-slate-400 italic py-1 pl-1">
 												{t("kitchen.no_orders", "No pending orders")}
 											</div>
 										) : (
@@ -1211,12 +1211,12 @@ const KitchenManagement = () => {
 													key={ord.or_id}
 													type="button"
 													onClick={() => scrollToOrder(ord.or_id)}
-													className="w-full text-left flex items-center justify-between px-2 py-1 rounded hover:bg-amber-50 text-slate-700 hover:text-slate-900 transition text-[11px] group"
+													className="w-full text-left flex items-center justify-between px-2 py-1.5 rounded hover:bg-amber-50 text-slate-700 hover:text-[#071E38] transition text-[12.5px] group"
 												>
-													<span className="font-semibold text-slate-800 truncate">
+													<span className="font-space font-semibold text-[#071E38] truncate">
 														ORD{String(ord.or_id).padStart(5, "0")}
 													</span>
-													<span className="text-[10px] text-slate-400 group-hover:text-amber-700">
+													<span className="text-[11px] text-slate-400 group-hover:text-amber-700">
 														{ord.or_time?.slice(0, 5) || "--:--"}
 													</span>
 												</button>
@@ -1243,12 +1243,12 @@ const KitchenManagement = () => {
 												e.stopPropagation();
 												setSelectedView(selectedView === "accepted" ? "all" : "accepted");
 											}}
-											className="font-bold text-xs uppercase tracking-wide text-orange-800 hover:underline"
+											className="font-space font-bold text-[12px] uppercase tracking-wide text-orange-800 hover:underline"
 										>
 											{t("kitchen.preparing_upper", "PREPARING")}
 										</span>
 									</div>
-									<span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+									<span className="font-space text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
 										{preparingOrders.length}
 									</span>
 								</div>
@@ -1256,7 +1256,7 @@ const KitchenManagement = () => {
 								{treeOpen.accepted && (
 									<div className="ml-3 pl-2 border-l border-slate-200 space-y-0.5 mt-0.5 max-h-48 overflow-y-auto">
 										{preparingOrders.length === 0 ? (
-											<div className="text-[11px] text-slate-400 italic py-1 pl-1">
+											<div className="text-[12px] text-slate-400 italic py-1 pl-1">
 												{t("kitchen.no_orders", "No preparing orders")}
 											</div>
 										) : (
@@ -1265,12 +1265,12 @@ const KitchenManagement = () => {
 													key={ord.or_id}
 													type="button"
 													onClick={() => scrollToOrder(ord.or_id, "preparing")}
-													className="w-full text-left flex items-center justify-between px-2 py-1 rounded hover:bg-orange-50 text-slate-700 hover:text-slate-900 transition text-[11px] group cursor-pointer"
+													className="w-full text-left flex items-center justify-between px-2 py-1.5 rounded hover:bg-orange-50 text-slate-700 hover:text-[#071E38] transition text-[12.5px] group cursor-pointer"
 												>
-													<span className="font-semibold text-slate-800 truncate">
+													<span className="font-space font-semibold text-[#071E38] truncate">
 														ORD{String(ord.or_id).padStart(5, "0")}
 													</span>
-													<span className="text-[10px] text-slate-400 group-hover:text-orange-700">
+													<span className="text-[11px] text-slate-400 group-hover:text-orange-700">
 														Prep | {ord.or_time?.slice(0, 5) || "--:--"}
 													</span>
 												</button>
@@ -1297,12 +1297,12 @@ const KitchenManagement = () => {
 												e.stopPropagation();
 												setSelectedView(selectedView === "completed" ? "all" : "completed");
 											}}
-											className="font-bold text-xs uppercase tracking-wide text-emerald-800 hover:underline"
+											className="font-space font-bold text-[12px] uppercase tracking-wide text-emerald-800 hover:underline"
 										>
 											{t("kitchen.ready_upper", "READY")}
 										</span>
 									</div>
-									<span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+									<span className="font-space text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
 										{completedOrders.length}
 									</span>
 								</div>
@@ -1310,7 +1310,7 @@ const KitchenManagement = () => {
 								{treeOpen.completed && (
 									<div className="ml-3 pl-2 border-l border-slate-200 space-y-0.5 mt-0.5 max-h-48 overflow-y-auto">
 										{completedOrders.length === 0 ? (
-											<div className="text-[11px] text-slate-400 italic py-1 pl-1">
+											<div className="text-[12px] text-slate-400 italic py-1 pl-1">
 												{t("kitchen.no_orders", "No ready orders")}
 											</div>
 										) : (
@@ -1319,12 +1319,12 @@ const KitchenManagement = () => {
 													key={ord.or_id}
 													type="button"
 													onClick={() => scrollToOrder(ord.or_id, "completed")}
-													className="w-full text-left flex items-center justify-between px-2 py-1 rounded hover:bg-emerald-50 text-slate-700 hover:text-slate-900 transition text-[11px] group cursor-pointer"
+													className="w-full text-left flex items-center justify-between px-2 py-1.5 rounded hover:bg-emerald-50 text-slate-700 hover:text-[#071E38] transition text-[12.5px] group cursor-pointer"
 												>
-													<span className="font-semibold text-slate-800 truncate">
+													<span className="font-space font-semibold text-[#071E38] truncate">
 														ORD{String(ord.or_id).padStart(5, "0")}
 													</span>
-													<span className="text-[10px] text-slate-400 group-hover:text-emerald-700">
+													<span className="text-[11px] text-slate-400 group-hover:text-emerald-700">
 														{ord.or_time?.slice(0, 5) || "--:--"}
 													</span>
 												</button>
@@ -1336,7 +1336,7 @@ const KitchenManagement = () => {
 
 							{/* Separate Action Buttons for Completed and Declined Orders */}
 							<div className="border-t border-slate-200/80 my-3 pt-2">
-								<div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+								<div className="px-2 pb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
 									{t("kitchen.archive_history", "Archive & History")}
 								</div>
 
@@ -1344,7 +1344,7 @@ const KitchenManagement = () => {
 								<button
 									type="button"
 									onClick={() => setSelectedView(selectedView === "completed" ? "all" : "completed")}
-									className={`w-full flex items-center justify-between px-2.5 py-2 mb-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+									className={`w-full flex items-center justify-between px-3 py-2 mb-1.5 rounded-xl border text-[13px] font-semibold transition cursor-pointer ${
 										selectedView === "completed"
 											? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
 											: "bg-emerald-50/80 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
@@ -1355,7 +1355,7 @@ const KitchenManagement = () => {
 										{t("kitchen.completed_orders", "Completed Orders")}
 									</span>
 									<span
-										className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+										className={`font-space text-[11px] font-bold px-2 py-0.5 rounded-full ${
 											selectedView === "completed" ? "bg-white/20 text-white" : "bg-emerald-200/80 text-emerald-900"
 										}`}
 									>
@@ -1367,7 +1367,7 @@ const KitchenManagement = () => {
 								<button
 									type="button"
 									onClick={() => setSelectedView(selectedView === "rejected" ? "all" : "rejected")}
-									className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+									className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-[13px] font-semibold transition cursor-pointer ${
 										selectedView === "rejected"
 											? "bg-rose-600 text-white border-rose-700 shadow-sm"
 											: "bg-rose-50/80 text-rose-800 border-rose-200 hover:bg-rose-100"
@@ -1378,7 +1378,7 @@ const KitchenManagement = () => {
 										{t("kitchen.declined_orders", "Declined Orders")}
 									</span>
 									<span
-										className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+										className={`font-space text-[11px] font-bold px-2 py-0.5 rounded-full ${
 											selectedView === "rejected" ? "bg-white/20 text-white" : "bg-rose-200/80 text-rose-900"
 										}`}
 									>
@@ -1396,7 +1396,7 @@ const KitchenManagement = () => {
 						<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
 							<div>
 								<div className="flex items-center gap-3">
-									<h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+									<h1 className="font-space text-2xl font-bold text-[#071E38]">
 										{t("kitchen.kitchen_order_management", "Kitchen Order Management")}
 									</h1>
 									{selectedView !== "all" && (
@@ -1411,7 +1411,7 @@ const KitchenManagement = () => {
 										</span>
 									)}
 								</div>
-								<p className="text-xs sm:text-sm text-slate-500 mt-1">
+								<p className="text-[13.5px] text-[#5B6470] mt-1">
 									{t("kitchen.manage_and_track_all_incoming_orders", "Manage and track all incoming orders")}
 								</p>
 							</div>
