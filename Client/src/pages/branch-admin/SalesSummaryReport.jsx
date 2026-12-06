@@ -461,7 +461,7 @@ const formattedRows = rows.map(row => {
     printWindow.document.close();
   };;
   return (
-    <div className="font-sans bg-[#FAF8F5] min-h-screen">
+    <div className="font-inter bg-[#FAF8F5] min-h-screen">
       <Sidebar />
       <div className="flex flex-col h-screen overflow-hidden" style={{ marginLeft: 240 }}>
         <Header
@@ -479,10 +479,10 @@ const formattedRows = rows.map(row => {
                     <FaFileAlt size={16} />
                   </div>
                   <div>
-                    <h1 className="text-lg font-bold text-[#0B192C] tracking-tight leading-snug">
+                    <h1 className="font-space text-[20px] sm:text-[22px] font-bold text-[#071E38] tracking-tight leading-snug">
                       {t("branch_admin.sales_summary_report", "Sales Summary Report")}
                     </h1>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-[13px] text-[#5B6470] mt-0.5">
                       Every transaction, broken down by payment method
                     </p>
                   </div>
@@ -491,14 +491,14 @@ const formattedRows = rows.map(row => {
                 <div className="flex items-center gap-2.5">
                   <button
                     onClick={exportExcel}
-                    className="inline-flex items-center gap-1.5 bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-2xs hover:shadow-sm transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-space text-[13px] font-semibold px-3.5 py-2 rounded-lg shadow-2xs hover:shadow-sm transition-all cursor-pointer"
                   >
                     <FaFileExcel size={13} />
                     <span>{t("branch_admin.export_excel", "Export Excel")}</span>
                   </button>
                   <button
                     onClick={exportPDF}
-                    className="inline-flex items-center gap-1.5 bg-[#D32F2F] hover:bg-[#C62828] text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-2xs hover:shadow-sm transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 bg-[#D32F2F] hover:bg-[#C62828] text-white font-space text-[13px] font-semibold px-3.5 py-2 rounded-lg shadow-2xs hover:shadow-sm transition-all cursor-pointer"
                   >
                     <FaFilePdf size={13} />
                     <span>{t("branch_admin.export_pdf", "Export PDF")}</span>
@@ -515,8 +515,8 @@ const formattedRows = rows.map(row => {
                   <FaTruck size={17} />
                 </div>
                 <div>
-                  <div className="text-lg font-bold text-[#0B192C] leading-snug">{rows.length}</div>
-                  <div className="text-[11px] text-slate-400 font-medium">Transactions</div>
+                  <div className="font-space text-[22px] font-bold text-[#071E38] leading-tight">{rows.length}</div>
+                  <div className="text-[12.5px] text-[#5B6470] font-medium">Transactions</div>
                 </div>
               </div>
 
@@ -526,10 +526,10 @@ const formattedRows = rows.map(row => {
                   <FaChartBar size={17} />
                 </div>
                 <div>
-                  <div className="text-lg font-bold text-[#0B192C] leading-snug">
+                  <div className="font-space text-[22px] font-bold text-[#071E38] leading-tight">
                     Rs {totalSubtotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-medium">Total Subtotal</div>
+                  <div className="text-[12.5px] text-[#5B6470] font-medium">Total Subtotal</div>
                 </div>
               </div>
 
@@ -539,10 +539,10 @@ const formattedRows = rows.map(row => {
                   <FaTag size={17} />
                 </div>
                 <div>
-                  <div className="text-lg font-bold text-[#0B192C] leading-snug">
+                  <div className="font-space text-[22px] font-bold text-[#071E38] leading-tight">
                     Rs {totalTax.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-medium">Total Tax</div>
+                  <div className="text-[12.5px] text-[#5B6470] font-medium">Total Tax</div>
                 </div>
               </div>
 
@@ -552,17 +552,17 @@ const formattedRows = rows.map(row => {
                   <FaCheckCircle size={17} />
                 </div>
                 <div>
-                  <div className="text-lg font-bold text-[#0B192C] leading-snug">
+                  <div className="font-space text-[22px] font-bold text-[#071E38] leading-tight">
                     Rs {Number(grandTotal || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-medium">Grand Total</div>
+                  <div className="text-[12.5px] text-[#5B6470] font-medium">Grand Total</div>
                 </div>
               </div>
             </div>
 
             {/* Interval Configuration Card */}
             <div className="bg-white rounded-2xl border border-[#E7E2D9] p-5 shadow-2xs space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#0B192C]">
+              <div className="flex items-center gap-2 font-space text-[15px] font-bold text-[#071E38]">
                 <FaRegClock className="text-slate-400" />
                 <span>{t("branch_admin.interval_configuration", "Interval Configuration")}</span>
               </div>
@@ -571,7 +571,7 @@ const formattedRows = rows.map(row => {
                 <button
                   type="button"
                   onClick={() => setFilters({ ...filters, filterType: "daily" })}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium border flex items-center gap-2 transition-all cursor-pointer ${
                     filters.filterType === "daily"
                       ? "border-sky-400 bg-sky-50/50 text-sky-900 font-semibold"
                       : "border-[#E2DDD3] bg-white text-slate-600 hover:bg-slate-50"
@@ -588,7 +588,7 @@ const formattedRows = rows.map(row => {
                 <button
                   type="button"
                   onClick={() => setFilters({ ...filters, filterType: "weekly" })}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium border flex items-center gap-2 transition-all cursor-pointer ${
                     filters.filterType === "weekly"
                       ? "border-sky-400 bg-sky-50/50 text-sky-900 font-semibold"
                       : "border-[#E2DDD3] bg-white text-slate-600 hover:bg-slate-50"
@@ -605,7 +605,7 @@ const formattedRows = rows.map(row => {
                 <button
                   type="button"
                   onClick={() => setFilters({ ...filters, filterType: "monthly" })}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium border flex items-center gap-2 transition-all cursor-pointer ${
                     filters.filterType === "monthly"
                       ? "border-sky-400 bg-sky-50/50 text-sky-900 font-semibold"
                       : "border-[#E2DDD3] bg-white text-slate-600 hover:bg-slate-50"
@@ -622,7 +622,7 @@ const formattedRows = rows.map(row => {
                 <button
                   type="button"
                   onClick={() => setFilters({ ...filters, filterType: "custom" })}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium border flex items-center gap-2 transition-all cursor-pointer ${
                     filters.filterType === "custom"
                       ? "border-sky-400 bg-sky-50/50 text-sky-900 font-semibold"
                       : "border-[#E2DDD3] bg-white text-slate-600 hover:bg-slate-50"
@@ -639,7 +639,7 @@ const formattedRows = rows.map(row => {
                 <button
                   onClick={generateReport}
                   disabled={loading}
-                  className="inline-flex items-center gap-2 bg-gradient-to-r from-[#0B192C] via-[#0D2B4D] to-[#0284C7] hover:opacity-95 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-2xs transition-all cursor-pointer disabled:opacity-70 ml-1"
+                  className="inline-flex items-center gap-2 bg-gradient-to-r from-[#0B192C] via-[#0D2B4D] to-[#0284C7] hover:opacity-95 text-white font-space text-[13px] font-semibold px-4 py-2 rounded-lg shadow-2xs transition-all cursor-pointer disabled:opacity-70 ml-1"
                 >
                   {loading ? (
                     <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -692,7 +692,7 @@ const formattedRows = rows.map(row => {
 
             {/* Visible Data Fields Card */}
             <div className="bg-white rounded-2xl border border-[#E7E2D9] p-5 shadow-2xs space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#0B192C]">
+              <div className="flex items-center gap-2 font-space text-[15px] font-bold text-[#071E38]">
                 <FaRegCheckSquare className="text-slate-400" />
                 <span>{t("branch_admin.visible_data_fields", "Visible Data Fields")}</span>
               </div>
@@ -703,7 +703,7 @@ const formattedRows = rows.map(row => {
                   return (
                     <label
                       key={col.key}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors ${
+                      className={`px-3 py-1.5 rounded-lg border text-[13px] font-medium flex items-center gap-2 cursor-pointer transition-colors ${
                         isChecked
                           ? "bg-sky-50/70 border-sky-300 text-sky-900 font-semibold"
                           : "bg-white border-[#E2DDD3] text-slate-500 hover:bg-slate-50"
@@ -763,7 +763,7 @@ const formattedRows = rows.map(row => {
                       <tr>
                         <td
                           colSpan={availableColumns.filter(col => selectedColumns.includes(col.key)).length}
-                          className="text-center py-20 text-slate-400 font-medium text-xs"
+                          className="text-center py-20 text-slate-400 font-medium text-[13.5px]"
                         >
                           {t("branch_admin.no_matching_sales_data_captured_adjust_y", "No matching sales data captured. Adjust your filters and reload.")}
                         </td>
@@ -778,7 +778,7 @@ const formattedRows = rows.map(row => {
 
                               if (col.key === "total_cost" || col.key === "tax" || col.key === "totalCostWtax") {
                                 return (
-                                  <td key={col.key} className="py-3.5 px-6 text-xs font-semibold text-slate-800 whitespace-nowrap">
+                                  <td key={col.key} className="py-3.5 px-6 font-space text-[13.5px] font-bold text-[#071E38] whitespace-nowrap">
                                     Rs {Number(cellValue || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </td>
                                 );
@@ -786,7 +786,7 @@ const formattedRows = rows.map(row => {
 
                               if (col.key === "pay_date") {
                                 return (
-                                  <td key={col.key} className="py-3.5 px-6 text-xs text-slate-600 whitespace-nowrap">
+                                  <td key={col.key} className="py-3.5 px-6 text-[13.5px] text-slate-600 whitespace-nowrap">
                                     {formatDate(cellValue)}
                                   </td>
                                 );
@@ -794,7 +794,7 @@ const formattedRows = rows.map(row => {
 
                               if (col.key === "pay_time") {
                                 return (
-                                  <td key={col.key} className="py-3.5 px-6 text-xs text-slate-600 whitespace-nowrap">
+                                  <td key={col.key} className="py-3.5 px-6 text-[13.5px] text-slate-600 whitespace-nowrap">
                                     {formatTime(cellValue)}
                                   </td>
                                 );
@@ -802,14 +802,14 @@ const formattedRows = rows.map(row => {
 
                               if (col.key === "pay_method") {
                                 return (
-                                  <td key={col.key} className="py-3.5 px-6 text-xs whitespace-nowrap">
+                                  <td key={col.key} className="py-3.5 px-6 text-[13.5px] whitespace-nowrap">
                                     {renderPaymentMethod(cellValue)}
                                   </td>
                                 );
                               }
 
                               return (
-                                <td key={col.key} className="py-3.5 px-6 text-xs text-slate-600">
+                                <td key={col.key} className="py-3.5 px-6 text-[13.5px] text-slate-600">
                                   {String(cellValue ?? "")}
                                 </td>
                               );
@@ -823,10 +823,10 @@ const formattedRows = rows.map(row => {
 
               {/* Grand Total Footer */}
               <div className="bg-[#FAF8F5] border-t border-[#EAE5DC] px-6 py-4 flex justify-end items-center gap-6">
-                <span className="text-sm font-bold text-[#0B192C]">
+                <span className="font-space text-[15px] font-bold text-[#071E38]">
                   {t("branch_admin.grand_total", "Grand Total")}
                 </span>
-                <span className="text-base font-bold text-emerald-600">
+                <span className="font-space text-lg font-bold text-emerald-600">
                   Rs {Number(grandTotal || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
@@ -836,7 +836,7 @@ const formattedRows = rows.map(row => {
             <div className="flex justify-end pt-2 pb-6">
               <button
                 onClick={() => window.history.back()}
-                className="inline-flex items-center gap-1.5 bg-[#0B192C] hover:bg-[#14263f] text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-sm transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-[#0B192C] hover:bg-[#14263f] text-white font-space text-[13px] font-semibold px-4 py-2 rounded-lg shadow-sm transition-all cursor-pointer"
               >
                 <FaArrowLeft size={10} />
                 <span>{t("branch_admin.back", "Back")}</span>
