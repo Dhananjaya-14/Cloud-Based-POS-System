@@ -23,6 +23,7 @@ import {
   createOrderItem,
   getBranchById,
   getBranchProducts,
+  getTablesByBranch,
   getOrders,
   getOrderItemsByOrderId,
   updateOrderStatus,
@@ -119,7 +120,8 @@ const CashierPos = () => {
   const [showHeldOrdersModal,  setShowHeldOrdersModal]  = useState(false);
   const [editingOrderId,       setEditingOrderId]       = useState(null);
   const [editingOrderStatus,   setEditingOrderStatus]   = useState(null);
-  const [editingOrderTableId,  setEditingOrderTableId]  = useState(null);
+  const [tables,               setTables]               = useState([]);
+  const [tableId,              setTableId]              = useState(null);
 
   const [waiterOrders,          setWaiterOrders]          = useState([]);
   const [showWaiterOrdersModal, setShowWaiterOrdersModal] = useState(false);
@@ -181,6 +183,18 @@ const CashierPos = () => {
     fetchWaiterOrders();
     setShowWaiterOrdersModal(true);
   };
+
+  // ── Tables (for dine-in) ───────────────────────────────────────────────────
+  // Reloaded each time dine-in is picked, so the occupied / available labels are current.
+  useEffect(() => {
+    if (!waiterEnabled || !branchId || orderType !== "dine-in") return;
+    getTablesByBranch(branchId)
+      .then(setTables)
+      .catch(err => {
+        console.error("Failed to load tables", err);
+        setError("Failed to load tables. Please try again.");
+      });
+  }, [waiterEnabled, branchId, orderType]);
 
   // ── Load POS data ──────────────────────────────────────────────────────────
   const loadPosData = async () => {
@@ -357,6 +371,7 @@ const CashierPos = () => {
     setPayhereModal(null);
     setCart([]);
     setEditingOrderId(null);
+    setTableId(null);
     navigate("/cashier/invoice-preview", { state: invoiceState });
   };
 
@@ -364,8 +379,8 @@ const CashierPos = () => {
   const handleCheckout = async () => {
     if (!cart.length || !user?.u_id) return;
     if (!branchId) { setError("No branch is assigned to this user."); return; }
-    if (orderType === "dine-in" && features?.has_waiter) {
-      setError("Dine-in orders require table selection. Please use takeaway for now.");
+    if (orderType === "dine-in" && waiterEnabled && !tableId) {
+      setError("Please select a table for dine-in orders.");
       return;
     }
     try {
@@ -384,7 +399,7 @@ const CashierPos = () => {
           or_totalCostWtax: Number(total.toFixed(2)),
           or_status: paymentMethod === "PayHere" ? "pending" : "completed",
           or_type: orderType, cust_id: null, u_id: user.u_id, b_id: branchId,
-          table_id: null, or_notes: notes, or_addons: addons,
+          table_id: orderType === "dine-in" ? tableId : null, or_notes: notes, or_addons: addons,
           or_addons_price: Number(addonsPrice || 0), or_allergies: allergies,
         });
         const existing = await getOrderItemsByOrderId(editingOrderId);
@@ -395,7 +410,7 @@ const CashierPos = () => {
           or_tax: taxRate, or_totalcost: Number(taxableBase.toFixed(2)),
           or_totalCostWtax: Number(total.toFixed(2)), or_status: "pending",
           or_type: orderType, cust_id: null, u_id: user.u_id, b_id: branchId,
-          table_id: null, or_notes: notes, or_addons: addons,
+          table_id: orderType === "dine-in" ? tableId : null, or_notes: notes, or_addons: addons,
           or_addons_price: Number(addonsPrice || 0), or_allergies: allergies,
         });
         orderId = res?.data?.or_id;
@@ -416,7 +431,7 @@ const CashierPos = () => {
 
       setCart([]);
       setEditingOrderId(null);
-      setEditingOrderTableId(null);
+      setTableId(null);
       navigate("/cashier/invoice-preview", { state: buildInvoiceState(orderId, invoiceItems) });
     } catch (e) {
       setError(e?.response?.data?.error || e?.response?.data?.message || e.message || "Checkout failed");
@@ -438,7 +453,7 @@ const CashierPos = () => {
       setAllergies(ao.or_allergies || "");
       setEditingOrderId(ao.or_id);
       setEditingOrderStatus(ao.or_status);
-      setEditingOrderTableId(ao.table_id || null);
+      setTableId(ao.table_id || null);
       setShowWaiterOrdersModal(false);
     } catch (e) {
       alert("Failed to load order for editing: " + e.message);
@@ -450,19 +465,23 @@ const CashierPos = () => {
   // ── Update order ───────────────────────────────────────────────────────────
   const handleUpdateOrder = async () => {
     if (!cart.length || !editingOrderId) return;
+    if (orderType === "dine-in" && waiterEnabled && !tableId) {
+      setError("Please select a table for dine-in orders.");
+      return;
+    }
     try {
       setSubmitting(true);
       setError("");
       const stockResult = await checkOrderStock(cart.map(i => ({ Bpro_id: i.Bpro_id, pro_quantity: i.qty })));
       if (!stockResult.success) { setStockErrorModal({ shortages: stockResult.shortages }); return; }
       await updateOrder(editingOrderId, {
-        table_id: editingOrderTableId, or_tax: taxRate,
+        or_type: orderType, table_id: orderType === "dine-in" ? tableId : null, or_tax: taxRate,
         or_totalcost: Number(taxableBase.toFixed(2)), or_totalCostWtax: Number(total.toFixed(2)),
         or_notes: notes?.trim() || "", or_addons: addons?.trim() || "", or_allergies: allergies?.trim() || "",
         items: cart.map(i => ({ Bpro_id: i.Bpro_id, qty: i.qty, unit_price: i.unitPrice })),
       });
       setCart([]); setNotes(""); setAddons(""); setAllergies("");
-      setEditingOrderId(null); setEditingOrderTableId(null); setSearchTerm("");
+      setEditingOrderId(null); setTableId(null); setSearchTerm("");
       fetchWaiterOrders();
     } catch (e) {
       setError("Failed to update order: " + e.message);
@@ -474,8 +493,8 @@ const CashierPos = () => {
   // ── Hold / resume ──────────────────────────────────────────────────────────
   const handleHoldOrder = () => {
     if (!cart.length) return;
-    setHeldOrders(prev => [...prev, { id: Date.now(), timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), cart: [...cart], paymentMethod, orderType, allergies, addons, addonsPrice, notes, discountPct, serviceFee }]);
-    setCart([]); setPaymentMethod("Cash"); setOrderType("takeaway");
+    setHeldOrders(prev => [...prev, { id: Date.now(), timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), cart: [...cart], paymentMethod, orderType, tableId, allergies, addons, addonsPrice, notes, discountPct, serviceFee }]);
+    setCart([]); setPaymentMethod("Cash"); setOrderType("takeaway"); setTableId(null);
     setAllergies(""); setAddons(""); setAddonsPrice(""); setNotes(""); setDiscountPct(0); setServiceFee(0);
   };
 
@@ -483,7 +502,7 @@ const CashierPos = () => {
     const ho = heldOrders.find(o => o.id === holdId);
     if (!ho) return;
     if (cart.length) handleHoldOrder();
-    setCart(ho.cart); setPaymentMethod(ho.paymentMethod); setOrderType(ho.orderType);
+    setCart(ho.cart); setPaymentMethod(ho.paymentMethod); setOrderType(ho.orderType); setTableId(ho.tableId || null);
     setAllergies(ho.allergies || ""); setAddons(ho.addons || "");
     setAddonsPrice(ho.addonsPrice || ""); setNotes(ho.notes || "");
     setDiscountPct(ho.discountPct || 0); setServiceFee(ho.serviceFee || 0);
@@ -737,6 +756,22 @@ const CashierPos = () => {
                 cols={2}
               />
 
+              {orderType === "dine-in" && waiterEnabled && (
+                <select
+                  aria-label="Table"
+                  value={tableId ?? ""}
+                  onChange={e => setTableId(e.target.value ? Number(e.target.value) : null)}
+                  className="font-inter h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none focus:border-sky-300 focus:bg-white"
+                >
+                  <option value="">Select a table</option>
+                  {tables.map(tb => (
+                    <option key={tb.table_id} value={tb.table_id}>
+                      Table {tb.table_number} ({tb.table_status})
+                    </option>
+                  ))}
+                </select>
+              )}
+
               {/* Payment Method — reusable SelectionGroup */}
               <SelectionGroup
                 label="Payment Method"
@@ -773,7 +808,7 @@ const CashierPos = () => {
                     Update Order
                   </button>
                   <button
-                    onClick={() => { setEditingOrderId(null); setEditingOrderStatus(null); setEditingOrderTableId(null); setCart([]); setNotes(""); setAddons(""); setAllergies(""); }}
+                    onClick={() => { setEditingOrderId(null); setEditingOrderStatus(null); setTableId(null); setCart([]); setNotes(""); setAddons(""); setAllergies(""); }}
                     className="flex-1 rounded-xl bg-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-300 transition">
                     Cancel Edit
                   </button>

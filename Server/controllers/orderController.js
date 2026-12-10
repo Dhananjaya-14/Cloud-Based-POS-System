@@ -760,6 +760,17 @@ export const updateOrder = async (req, res) => {
       emitSocketEvent(SOCKET_EVENTS.TABLE_UPDATED, { table_id: table_id, table_status: 'occupied', branch_id: existing.b_id }, { room: `branch-updates` });
     }
 
+    // Order finished through this edit (e.g. cashier checkout): free its table
+    if (
+      table_id &&
+      existing.table_id === table_id &&
+      existing.or_status !== or_status &&
+      ["completed", "cancelled"].includes(or_status) &&
+      (await releaseTableIfNoOpenOrders(client, table_id, existing.or_id))
+    ) {
+      emitSocketEvent(SOCKET_EVENTS.TABLE_UPDATED, { table_id, table_status: 'available', branch_id: existing.b_id }, { room: `branch-updates` });
+    }
+
     // Item replacements
     if (items !== undefined && Array.isArray(items)) {
       const oldItemsRes = await client.query(
