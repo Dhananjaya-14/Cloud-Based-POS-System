@@ -11,7 +11,7 @@ import ProductItemsTable from "../../components/branch-admin/ProductItemsTable";
 import { getProducts, updateProduct, deleteProduct, deleteBranchProduct, getBranches } from "../../services/api";
 import { connectSocket, getSocket, SOCKET_EVENTS, joinCompanyRoom } from "../../services/socket";
 import { formatProductDiscount } from "../../utils/productDiscount";
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 const IMAGE_BASE_URL = API_BASE_URL.replace(/\/api\/?$/i, "");
 const cardBaseStyle = {
   flex: "0 1 calc((100% - 60px) / 3)",
@@ -377,9 +377,6 @@ const ProductManagement = () => {
       console.error("Failed to parse user data", e);
     }
     const socket = connectSocket();
-    socket.auth = {
-      token
-    };
     const handleConnect = () => {
       console.log("Socket connected for admin product management");
       if (userCompanyId) {

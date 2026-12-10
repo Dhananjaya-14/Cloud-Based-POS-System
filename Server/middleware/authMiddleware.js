@@ -15,8 +15,7 @@ function extractToken(req) {
   if (typeof headerToken === "string" && headerToken.length > 0)
     return headerToken;
 
-  if (typeof req.query?.token === "string" && req.query.token.length > 0)
-    return req.query.token;
+  // Tokens in the URL (?token=) are not accepted: URLs end up in logs and history.
 
   return null;
 }

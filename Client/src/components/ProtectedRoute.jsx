@@ -1,31 +1,32 @@
 import React from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-
-const ROLE_DASHBOARDS = {
-  1: "/branch-admin/dashboard", // Branch Admin
-  2: "/admin/dashboard",        // Company Admin
-};
+import { getRoleHome } from "../utils/roleRoutes";
 
 export default function ProtectedRoute({ children, allowedRoles = [], requiredFeature = null }) {
   const { user, token, features } = useAuth();
+  const location = useLocation();
 
-  // Not logged in → go to login
-  if (!user || !token) return <Navigate to="/login" replace />;
-
-  // Wrong role → go to home
-  if (allowedRoles.length && !allowedRoles.map(Number).includes(Number(user.role_id))) {
-    return <Navigate to="/" replace />;
+  // Not logged in → login, remembering where the user was going.
+  // (An expired access token is fine here: the API layer refreshes it.)
+  if (!user || !token) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  // Feature locked by package → redirect to the user's own dashboard
-  if (requiredFeature && Number(user.role_id) !== 6) {
+  const roleId = Number(user.role_id);
+  const home = getRoleHome(roleId) ?? "/";
+
+  // Wrong role → the user's own home page (not the login form).
+  if (allowedRoles.length && !allowedRoles.map(Number).includes(roleId)) {
+    return <Navigate to={home} replace />;
+  }
+
+  // Feature locked by package → the user's own home page.
+  if (requiredFeature && roleId !== 6) {
     if (!features || features[requiredFeature] !== true) {
-      const fallback = ROLE_DASHBOARDS[Number(user.role_id)] ?? "/";
-      return <Navigate to={fallback} replace />;
+      return <Navigate to={home} replace />;
     }
   }
 
   return children;
 }
-

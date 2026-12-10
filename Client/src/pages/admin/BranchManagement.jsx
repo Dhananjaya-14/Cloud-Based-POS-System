@@ -7,7 +7,7 @@ import Header from "../../layout/header";
 import BranchTable from "../../components/admin/BranchTable";
 import Button from "../../components/admin/Button";
 import AddBranchWizard from "../../components/admin/AddBranchModal";
-import { getBranches, setAuthToken, logout } from "../../services/api";
+import { getBranches } from "../../services/api";
 import { connectSocket } from "../../services/socket";
 import Spinner from "../../components/super-admin/Spinner";
 import { useAuth } from "../../context/AuthContext";
@@ -77,12 +77,6 @@ const [branches, setBranches] = useState([]);
     }
   }, [toasts]);
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
     fetchBranches();
   }, [navigate]);
 
@@ -157,10 +151,6 @@ const [branches, setBranches] = useState([]);
       setBranches(data);
     } catch (err) {
       console.error("fetchBranches error:", err);
-      if (err.response?.status === 401) {
-        logout();
-        navigate("/login");
-      }
     } finally {
       setLoading(false);
     }

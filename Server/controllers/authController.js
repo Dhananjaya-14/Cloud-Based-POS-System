@@ -14,6 +14,10 @@ import {
   setRefreshCookie,
   signAccessToken,
 } from "../utils/tokenService.js";
+import { disconnectUserSockets } from "../utils/socket.js";
+
+// u_status is false for deactivated accounts (null/undefined = legacy rows, treated as active)
+const isActiveUser = (user) => user?.u_status !== false;
 
 // Resolve branch / company / package features for a user row and build
 // both the JWT payload and the user object returned to the frontend.
@@ -77,6 +81,8 @@ async function buildSession(user) {
 }
 
 // Shape of every successful login / refresh response.
+// The refresh token itself is only ever sent as an httpOnly cookie, never in
+// the body, so page scripts cannot read it.
 function sendAuthResponse(res, { accessToken, refreshToken, refreshExpiresAt, user }) {
   setRefreshCookie(res, refreshToken, refreshExpiresAt);
   res.json({
@@ -84,7 +90,6 @@ function sendAuthResponse(res, { accessToken, refreshToken, refreshExpiresAt, us
     token: accessToken, // backward compatibility with existing frontend code
     tokenType: "Bearer",
     expiresIn: ACCESS_TOKEN_EXPIRE,
-    refreshToken,
     refreshTokenExpiresAt: refreshExpiresAt,
     user,
   });
@@ -138,6 +143,12 @@ export async function login(req, res, next) {
       throw new Error("Invalid email or password");
     }
 
+    // Checked after the password so this does not reveal which emails exist
+    if (!isActiveUser(user)) {
+      res.status(403);
+      throw new Error("Your account has been deactivated. Please contact your administrator.");
+    }
+
     if (!process.env.JWT_SECRET) {
       res.status(500);
       throw new Error("JWT_SECRET is not configured");
@@ -175,6 +186,11 @@ export async function refresh(req, res, next) {
       await revokeAllUserRefreshTokens(rotated.u_id);
       throw new RefreshTokenError("Account no longer exists. Please log in again.");
     }
+    if (!isActiveUser(user)) {
+      await revokeAllUserRefreshTokens(user.u_id);
+      disconnectUserSockets(user.u_id);
+      throw new RefreshTokenError("Your account has been deactivated. Please contact your administrator.");
+    }
 
     const { tokenPayload, userPayload } = await buildSession(user);
 
@@ -210,6 +226,7 @@ export async function logout(req, res, next) {
 export async function logoutAll(req, res, next) {
   try {
     await revokeAllUserRefreshTokens(req.user.u_id);
+    disconnectUserSockets(req.user.u_id);
     clearRefreshCookie(res);
     res.json({ message: "Logged out from all devices" });
   } catch (err) {
@@ -297,6 +314,7 @@ export async function resetPassword(req, res, next) {
 
     // Invalidate existing sessions on every device after a password reset
     await revokeAllUserRefreshTokens(payload.u_id);
+    disconnectUserSockets(payload.u_id);
 
     res.json({ message: "Password reset successfully" });
   } catch (err) {

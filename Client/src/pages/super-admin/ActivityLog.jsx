@@ -11,8 +11,6 @@ import {
   getActivityLogs,
   getActivityLogSummary,
   purgeActivityLogs,
-  setAuthToken,
-  logout,
 } from "../../services/api";
 import {
   Filter,
@@ -234,12 +232,6 @@ const ActivityLog = () => {
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
     fetchLogs();
     fetchSummary();
   }, [navigate, fetchLogs, fetchSummary]);

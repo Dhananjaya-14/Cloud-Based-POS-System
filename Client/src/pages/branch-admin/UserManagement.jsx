@@ -6,7 +6,7 @@ import { FiCheck, FiEdit, FiFilter, FiPlus, FiSearch, FiTag, FiTrash2, FiUser } 
 import { Banknote } from "lucide-react";
 import Sidebar from "../../layout/slidebar";
 import Header from "../../layout/header";
-import { createUser, deleteUserById, getBranches, getRoles, getUsers } from "../../services/api";
+import { createUser, deleteUserById, getBranches, getCurrentUser, getRoles, getUsers } from "../../services/api";
 import { connectSocket, getSocket, joinBranchUserRoom, SOCKET_EVENTS } from "../../services/socket";
 import { useAuth } from "../../context/AuthContext";
 const UserManagement = () => {
@@ -58,18 +58,15 @@ const {
     };
   }, []);
   const setupSocketConnection = () => {
-const token = localStorage.getItem("token");
-    if (!token) return;
+    const userData = getCurrentUser();
+    if (!userData) return;
 
     // Connect socket
     const socket = connectSocket();
 
-    // Get user info from token
+    // Branch of the signed-in user
     try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const userData = JSON.parse(window.atob(base64));
-      const branchId = userData.b_id;
+      const branchId = userData.b_id ?? userData.B_id;
       if (branchId) {
         setCurrentUserBranch(branchId);
         // Join branch user room for real-time updates

@@ -6,7 +6,8 @@ import { initializeSocket } from "./utils/socket.js";
 import { activityLogger } from "./middleware/activityLogger.js";
 import returnRoutes from "./routes/returnRoutes.js";
 import { checkDatabaseConnection } from "./config/database.js";
-import { ensureRefreshTokenTable } from "./utils/tokenService.js";
+import { ensureRefreshTokenTable, purgeExpiredRefreshTokens } from "./utils/tokenService.js";
+import { corsOrigin } from "./utils/corsOrigins.js";
 
 
 
@@ -76,12 +77,19 @@ import packageRoutes from "./routes/packageRoutes.js";
 // ─────────────────────────────────────────────
 const app = express();
 
+// Behind a reverse proxy / load balancer, set TRUST_PROXY (e.g. 1) so req.ip
+// is the real client IP (used by rate limiting and session records).
+if (process.env.TRUST_PROXY) {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set("trust proxy", Number.isNaN(hops) ? process.env.TRUST_PROXY : hops);
+}
+
 // ─────────────────────────────────────────────
 // GLOBAL MIDDLEWARE
 // ─────────────────────────────────────────────
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "*",
+    origin: corsOrigin,
     credentials: true,
   }),
 );
@@ -179,7 +187,7 @@ app.use(errorHandler);
 // ─────────────────────────────────────────────
 // START SERVER
 // ─────────────────────────────────────────────
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001; // not 5000: macOS AirPlay Receiver uses it
 
 // Create HTTP server and initialize Socket.IO
 const httpServer = createServer(app);
@@ -192,6 +200,14 @@ httpServer.listen(PORT, async () => {
     try {
       await ensureRefreshTokenTable();
       console.log("✓ RefreshToken table ready");
+
+      // Remove expired refresh tokens now and once a day.
+      const purge = () =>
+        purgeExpiredRefreshTokens()
+          .then((n) => n > 0 && console.log(`✓ Purged ${n} expired refresh token(s)`))
+          .catch((err) => console.error(`✗ Refresh token purge failed: ${err.message}`));
+      purge();
+      setInterval(purge, 24 * 60 * 60 * 1000).unref();
     } catch (err) {
       console.error(`✗ Could not prepare RefreshToken table: ${err.message}`);
     }

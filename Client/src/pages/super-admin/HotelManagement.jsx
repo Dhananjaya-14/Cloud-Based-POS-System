@@ -8,8 +8,6 @@ import {
   updateCompany,
   deleteCompany,
   getPackages,
-  setAuthToken,
-  logout,
 } from "../../services/api";
 import ToggleSwitch from "../../components/super-admin/ToggleSwitch";
 import Spinner from "../../components/super-admin/Spinner";
@@ -144,22 +142,12 @@ const HotelManagement = () => {
       setPackages(Array.isArray(packagesData) ? packagesData : []);
     } catch (err) {
       console.error("Fetch error:", err);
-      if (err.response?.status === 401) {
-        logout();
-        navigate("/login");
-      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
     fetchData();
 
     if (location.state?.openAddModal) {

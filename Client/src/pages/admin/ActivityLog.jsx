@@ -6,7 +6,7 @@ import AdminSidebar from "../../layout/slidebar";
 import AdminHeader from "../../layout/header";
 import Spinner from "../../components/super-admin/Spinner";
 import { connectSocket, SOCKET_EVENTS } from "../../services/socket";
-import { getActivityLogs, getActivityLogSummary, setAuthToken } from "../../services/api";
+import { getActivityLogs, getActivityLogSummary } from "../../services/api";
 import {
   FaSearch,
   FaFilter,
@@ -376,12 +376,6 @@ const ActivityLog = () => {
   }, [companyId, fetchSummaryFromLogs]);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
     fetchLogs();
     fetchSummary();
   }, [navigate, fetchLogs, fetchSummary]);

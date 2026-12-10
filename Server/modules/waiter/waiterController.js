@@ -5,6 +5,7 @@ import { getBranchTaxRate, recalculateOrderTotals } from "../../utils/orderTotal
 import { releaseTableIfNoOpenOrders } from "../../utils/tableOccupancy.js";
 
 const VALID_STATUSES = ["pending", "hold", "preparing", "completed", "cancelled"];
+const WAITER_ORDER_TYPES = ["dine-in", "takeaway"];
 
 function parsePositiveInt(value, fieldName) {
   const parsed = Number(value);
@@ -304,6 +305,7 @@ export async function getMyOrders(req, res, next) {
         o.or_date,
         o.or_time,
         o.or_status,
+        o.or_type,
         o."or_totalCostWtax",
         o.b_id,
         o.table_id,
@@ -352,9 +354,17 @@ export async function createWaiterOrder(req, res, next) {
       or_notes,
       or_addons,
       or_allergies,
+      or_type = "dine-in",
     } = req.body;
 
-    const tableIdInt = table_id ? parsePositiveInt(table_id, "table_id") : null;
+    if (!WAITER_ORDER_TYPES.includes(or_type)) {
+      res.status(400);
+      return next(new Error(`or_type must be one of: ${WAITER_ORDER_TYPES.join(", ")}`));
+    }
+
+    // Takeaway orders never take a table, even if the client sends one
+    const tableIdInt =
+      or_type === "dine-in" && table_id ? parsePositiveInt(table_id, "table_id") : null;
 
     let branchId = null;
     if (tableIdInt) {
@@ -393,10 +403,11 @@ export async function createWaiterOrder(req, res, next) {
         `INSERT INTO "ORDER"
            (or_tax, or_totalcost, "or_totalCostWtax", or_status, or_type,
             u_id, b_id, table_id, or_notes, or_addons, or_allergies)
-         VALUES ($1, 0, 0, 'pending', 'dine-in', $2, $3, $4, $5, $6, $7)
+         VALUES ($1, 0, 0, 'pending', $2, $3, $4, $5, $6, to_jsonb($7::text), $8)
          RETURNING or_id`,
         [
           taxRate,
+          or_type,
           waiterId,
           branchId,
           tableIdInt,

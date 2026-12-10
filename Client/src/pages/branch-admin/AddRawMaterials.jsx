@@ -7,6 +7,7 @@ import { FiArrowRight, FiPackage, FiPlus, FiUsers } from "react-icons/fi";
 import ToastMessage from "../../components/branch-admin/ToastMessage";
 import { useAuth } from "../../context/AuthContext";
 import { getSocket, joinBranchInventoryRoom, SOCKET_EVENTS } from '../../services/socket';
+import { authFetch } from "../../services/authFetch";
 const AddRawMaterials = () => {
   const { t } = useTranslation();
 const VALID_UNITS = ["kg", "g", "l", "ml", "pcs", "units", "box", "pack"];
@@ -53,9 +54,7 @@ const VALID_UNITS = ["kg", "g", "l", "ml", "pcs", "units", "box", "pack"];
     if (!headers["Content-Type"] && !(opts.body instanceof FormData)) {
       headers["Content-Type"] = "application/json";
     }
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-    return fetch(resolveUrl(url), {
+    return authFetch(resolveUrl(url), {
       ...opts,
       headers,
       credentials: "include"

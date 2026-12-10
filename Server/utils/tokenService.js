@@ -213,15 +213,41 @@ export async function revokeAllUserRefreshTokens(u_id) {
   );
 }
 
+/**
+ * Delete refresh tokens that have expired. Rotated/revoked tokens are kept
+ * until their natural expiry so that reuse of a stolen token is still detected.
+ * Returns the number of rows deleted.
+ */
+export async function purgeExpiredRefreshTokens() {
+  await ensureRefreshTokenTable();
+  const { rowCount } = await pool.query(
+    `DELETE FROM "RefreshToken" WHERE expires_at < NOW()`,
+  );
+  return rowCount;
+}
+
 // ─────────────────────────────────────────────
 // COOKIE HELPERS
 // ─────────────────────────────────────────────
+// Secure cookies need HTTPS. Decide from COOKIE_SECURE if set, otherwise from
+// whether the client is served over HTTPS (not from NODE_ENV, which is often
+// "production" on dev machines too and would break cookies on http://localhost).
+function isSecureCookie() {
+  if (process.env.COOKIE_SECURE != null && process.env.COOKIE_SECURE !== "") {
+    return process.env.COOKIE_SECURE === "true";
+  }
+  return String(process.env.CLIENT_URL || "")
+    .split(",")
+    .some((origin) => origin.trim().startsWith("https://"));
+}
+
 function cookieOptions() {
-  const isProd = process.env.NODE_ENV === "production";
+  const secure = isSecureCookie();
   return {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? "none" : "lax",
+    secure,
+    // Cross-site (client and API on different sites) needs None, which requires Secure.
+    sameSite: secure ? "none" : "lax",
     path: REFRESH_COOKIE_PATH,
   };
 }
@@ -234,7 +260,7 @@ export function clearRefreshCookie(res) {
   res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions());
 }
 
-/** Read the refresh token from the httpOnly cookie, falling back to the request body. */
+/** Read the refresh token from the httpOnly cookie (the only place it is sent). */
 export function readRefreshToken(req) {
   const cookieHeader = req.headers?.cookie;
   if (cookieHeader) {
@@ -247,6 +273,5 @@ export function readRefreshToken(req) {
       }
     }
   }
-  const bodyToken = req.body?.refreshToken;
-  return typeof bodyToken === "string" && bodyToken.length > 0 ? bodyToken : null;
+  return null;
 }

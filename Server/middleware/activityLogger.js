@@ -339,6 +339,11 @@ export function activityLogger(req, res, next) {
     return next();
   }
 
+  // Silent token refreshes happen every few minutes per user; not a user action.
+  if (String(req.originalUrl || "").split("?")[0] === "/api/auth/refresh") {
+    return next();
+  }
+
   let responseBody;
   const originalSend = res.send.bind(res);
 
