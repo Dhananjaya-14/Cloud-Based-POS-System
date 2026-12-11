@@ -4,7 +4,7 @@ CLIENT ENVIRONMENT VARIABLES SETUP
 
 Create a .env file in the Client folder with the following variables:
 
-VITE_API_URL=http://localhost:5000/api
+VITE_API_URL=http://localhost:5001/api
 
 ===========================================
 INSTRUCTIONS:
@@ -14,3 +14,15 @@ INSTRUCTIONS:
 3. Paste the variable above
 4. Adjust the API URL if your server runs on a different port
 
+Note: do not use port 5000 on macOS. The AirPlay Receiver (Control Center)
+listens on 5000, so API calls there never reach the POS server.
+
+===========================================
+SERVER SETTINGS THE LOGIN SESSION DEPENDS ON (Server/.env)
+===========================================
+CLIENT_URL=http://localhost:3000     # exact client origin(s), comma-separated;
+                                     # required in production (no "*")
+JWT_ACCESS_EXPIRE=15m                # short-lived access token
+REFRESH_TOKEN_EXPIRE_DAYS=7          # how long a login lasts without activity
+# COOKIE_SECURE=true                 # optional; defaults to true when CLIENT_URL is https
+# TRUST_PROXY=1                      # set when running behind a reverse proxy

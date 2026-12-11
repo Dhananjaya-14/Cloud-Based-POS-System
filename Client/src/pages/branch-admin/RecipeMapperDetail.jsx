@@ -7,7 +7,7 @@ import { getBranchProducts, getBranches, getCategories, getProducts, getRawMater
 import { useAuth } from "../../context/AuthContext";
 import { connectSocket, getSocket, SOCKET_EVENTS } from '../../services/socket';
 const VALID_UNITS = ["kg", "g", "l", "ml", "pcs", "units", "box", "pack"];
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 const IMAGE_BASE_URL = API_BASE_URL.replace(/\/api\/?$/i, "");
 const resolveProductImage = value => {
   if (!value) return "";

@@ -1,5 +1,4 @@
-import jwt from "jsonwebtoken";
-import pool from "../config/database.js";
+import { verifyAccessToken } from "../utils/tokenService.js";
 
 // ─────────────────────────────────────────────
 // TOKEN EXTRACTION
@@ -16,8 +15,7 @@ function extractToken(req) {
   if (typeof headerToken === "string" && headerToken.length > 0)
     return headerToken;
 
-  if (typeof req.query?.token === "string" && req.query.token.length > 0)
-    return req.query.token;
+  // Tokens in the URL (?token=) are not accepted: URLs end up in logs and history.
 
   return null;
 }
@@ -42,16 +40,18 @@ export function requireAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyAccessToken(token);
     req.user = decoded;
     return next();
   } catch (err) {
     const isExpired = err?.name === "TokenExpiredError";
 
+    // code lets the client decide: TOKEN_EXPIRED → call /api/auth/refresh, else → log in
     return res.status(401).json({
       message: isExpired
         ? "Your session has expired. Please log in again."
         : "We couldn't verify your identity. Please log in again.",
+      code: isExpired ? "TOKEN_EXPIRED" : "TOKEN_INVALID",
     });
   }
 }

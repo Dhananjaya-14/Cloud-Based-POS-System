@@ -1,25 +1,22 @@
 import { useTranslation } from "react-i18next";
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import LoginLayout from "../components/register/LoginLayout";
 import { useAuth } from "../context/AuthContext";
-
-const getRoleRoute = (roleId) => {
-  const id = Number(roleId);
-  if (id === 6) return "/dashboard";
-  if (id === 2) return "/admin/dashboard";
-  if (id === 1) return "/branch-admin/dashboard";
-  if (id === 3) return "/cashier/dashboard";
-  if (id === 9) return "/kitchen/orders";
-  if (id === 8) return "/waiter/pos";
-  return null;
-};
+import { getRoleHome as getRoleRoute, isSafeRedirect } from "../utils/roleRoutes";
 
 const Login = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const { login, user, token } = useAuth();
+
+  // Page the user was sent here from (e.g. their session expired on it)
+  const fromLocation = location.state?.from;
+  const returnTo = fromLocation
+    ? `${fromLocation.pathname || ""}${fromLocation.search || ""}${fromLocation.hash || ""}`
+    : null;
   const [showPassword, setShowPassword] = useState(false);
   const [u_email, setEmail] = useState(() => localStorage.getItem("remembered_email") || "");
   const [u_pw, setPw] = useState("");
@@ -32,13 +29,13 @@ const Login = () => {
     if (token && user) {
       const isRemembered = localStorage.getItem("remember_me") === "true";
       if (isRemembered) {
-        const targetRoute = getRoleRoute(user.role_id);
+        const targetRoute = isSafeRedirect(returnTo) ? returnTo : getRoleRoute(user.role_id);
         if (targetRoute) {
           navigate(targetRoute, { replace: true });
         }
       }
     }
-  }, [token, user, navigate]);
+  }, [token, user, navigate, returnTo]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -57,10 +54,11 @@ const Login = () => {
         localStorage.removeItem("remembered_email");
       }
 
-      // map role ids to routes
-      const targetRoute = getRoleRoute(roleId);
+      // Back to where the user was (ProtectedRoute re-checks the role),
+      // otherwise to the role's home page.
+      const targetRoute = isSafeRedirect(returnTo) ? returnTo : getRoleRoute(roleId);
       if (targetRoute) {
-        navigate(targetRoute);
+        navigate(targetRoute, { replace: true });
       } else {
         navigate("/");
       }

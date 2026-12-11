@@ -13,9 +13,9 @@
  *                                       backend at  <SERVER_ORIGIN>/images/<filename>
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
-// Strip the "/api" suffix to get just the server origin, e.g. "http://localhost:5000"
+// Strip the "/api" suffix to get just the server origin, e.g. "http://localhost:5001"
 const IMAGE_BASE = API_BASE.replace(/\/api\/?$/i, "");
 
 export function resolveProductImage(value) {

@@ -900,6 +900,8 @@
     "": "සාර්ථකත්වය"
   },
   "waiter": {
+    "dine_in": "ආපනශාලාවේදී",
+    "takeaway": "රැගෙන යාම",
     "loading_waiter_system": "වේටර් පද්ධතිය පූරණය කරමින්...",
     "hotel_pos": "හෝටල් POS",
     "point_of_sale_system": "විකුණුම් ස්ථානය පද්ධතිය",

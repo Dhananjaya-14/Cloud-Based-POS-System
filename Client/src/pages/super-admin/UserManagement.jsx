@@ -8,8 +8,6 @@ import {
   getCompanies,
   updateUser,
   deleteUserById,
-  setAuthToken,
-  logout,
 } from "../../services/api";
 import ToggleSwitch from "../../components/super-admin/ToggleSwitch";
 import Spinner from "../../components/super-admin/Spinner";
@@ -101,12 +99,6 @@ const UserManagement = () => {
 
   // Connect to socket and subscribe to user updates
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
 
     connectSocket();
 
@@ -184,10 +176,6 @@ const UserManagement = () => {
       setCompanies(Array.isArray(companiesData) ? companiesData : []);
     } catch (err) {
       console.error("Fetch error:", err);
-      if (err.response?.status === 401) {
-        logout();
-        navigate("/login");
-      }
     } finally {
       setLoading(false);
     }

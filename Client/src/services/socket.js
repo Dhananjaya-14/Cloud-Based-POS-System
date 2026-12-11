@@ -1,10 +1,17 @@
 // Client/src/services/socket.js
 import { io } from "socket.io-client";
+import {
+  getAccessToken,
+  getValidAccessToken,
+  hasSession,
+  refreshAccessToken,
+  SessionExpiredError,
+} from "./authSession";
 
 const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL ||
   import.meta.env.VITE_API_URL?.replace(/\/api\/?$/, "") ||
-  "http://localhost:5000";
+  "http://localhost:5001";
 
 let socket;
 let reconnectAttempts = 0;
@@ -66,17 +73,54 @@ export const SOCKET_EVENTS = {
 
 export const getSocket = () => {
   if (!socket) {
-    const token = localStorage.getItem("token");
-
     socket = io(SOCKET_URL, {
       autoConnect: false,
-      auth: {
-        token: token || null,
-      },
+      // Called on every (re)connect, so reconnects always use the latest access token.
+      auth: (cb) => cb({ token: getAccessToken() || null }),
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: MAX_RECONNECT_ATTEMPTS,
       reconnectionDelay: 1000,
+    });
+
+    // The handshake is rejected when the access token has expired. Refresh it
+    // once and reconnect; socket.io does not auto-retry rejected handshakes.
+    const thisSocket = socket;
+    let authRetryPending = false;
+    let authRetryUsed = false; // one refresh per successful connection, no loops
+    thisSocket.on("connect", () => {
+      authRetryUsed = false;
+    });
+    thisSocket.on("connect_error", async (err) => {
+      if (authRetryPending || authRetryUsed || !/unauthorized/i.test(err?.message || "")) return;
+      authRetryPending = true;
+      authRetryUsed = true;
+      try {
+        await refreshAccessToken();
+        if (socket === thisSocket && !thisSocket.connected) thisSocket.connect();
+      } catch (refreshError) {
+        if (!(refreshError instanceof SessionExpiredError)) {
+          console.debug("⚠️ socket token refresh failed", refreshError?.message);
+        }
+      } finally {
+        authRetryPending = false;
+      }
+    });
+
+    // The server drops the socket when its access token expires or the
+    // session is revoked. socket.io does not reconnect after a server-side
+    // disconnect, so reconnect here with a valid token (refreshing if needed).
+    // If the session was revoked, the refresh fails and the user is logged out.
+    thisSocket.on("disconnect", async (reason) => {
+      if (reason !== "io server disconnect" || !hasSession()) return;
+      try {
+        await getValidAccessToken();
+        if (socket === thisSocket && !thisSocket.connected && hasSession()) thisSocket.connect();
+      } catch (err) {
+        if (!(err instanceof SessionExpiredError)) {
+          console.debug("⚠️ socket reconnect after server disconnect failed", err?.message);
+        }
+      }
     });
 
     if (import.meta.env.MODE !== "production") {
@@ -110,12 +154,6 @@ export const getSocket = () => {
 
 export const connectSocket = () => {
   const activeSocket = getSocket();
-
-  // Update auth token before connecting
-  const token = localStorage.getItem("token");
-  activeSocket.auth = {
-    token: token || null,
-  };
 
   if (!activeSocket.connected) {
     activeSocket.connect();
