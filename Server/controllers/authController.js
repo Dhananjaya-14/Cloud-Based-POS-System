@@ -6,7 +6,9 @@ import {
   ACCESS_TOKEN_EXPIRE,
   RefreshTokenError,
   clearRefreshCookie,
+  isMobileClient,
   issueRefreshToken,
+  readBodyRefreshToken,
   readRefreshToken,
   revokeAllUserRefreshTokens,
   revokeRefreshToken,
@@ -81,11 +83,16 @@ async function buildSession(user) {
 }
 
 // Shape of every successful login / refresh response.
-// The refresh token itself is only ever sent as an httpOnly cookie, never in
-// the body, so page scripts cannot read it.
-function sendAuthResponse(res, { accessToken, refreshToken, refreshExpiresAt, user }) {
+// The web client gets the refresh token only as an httpOnly cookie, so page
+// scripts cannot read it. The mobile app also needs it in the body
+// (includeRefreshToken) because it stores and sends the token itself.
+function sendAuthResponse(
+  res,
+  { accessToken, refreshToken, refreshExpiresAt, user, includeRefreshToken },
+) {
   setRefreshCookie(res, refreshToken, refreshExpiresAt);
   res.json({
+    ...(includeRefreshToken ? { refreshToken } : {}),
     accessToken,
     token: accessToken, // backward compatibility with existing frontend code
     tokenType: "Bearer",
@@ -165,6 +172,7 @@ export async function login(req, res, next) {
       refreshToken: refresh.token,
       refreshExpiresAt: refresh.expiresAt,
       user: userPayload,
+      includeRefreshToken: isMobileClient(req),
     });
   } catch (err) {
     next(err);
@@ -199,6 +207,9 @@ export async function refresh(req, res, next) {
       refreshToken: rotated.token,
       refreshExpiresAt: rotated.expiresAt,
       user: userPayload,
+      // Only if the caller already holds the token. Otherwise a script on the web
+      // could add the mobile header and read the token behind the httpOnly cookie.
+      includeRefreshToken: isMobileClient(req) && Boolean(readBodyRefreshToken(req)),
     });
   } catch (err) {
     if (err instanceof RefreshTokenError) {

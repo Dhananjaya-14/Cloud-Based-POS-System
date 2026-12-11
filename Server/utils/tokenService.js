@@ -260,8 +260,26 @@ export function clearRefreshCookie(res) {
   res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions());
 }
 
-/** Read the refresh token from the httpOnly cookie (the only place it is sent). */
+/** The mobile app has no use for cookies, so it identifies itself with X-Client: mobile. */
+export function isMobileClient(req) {
+  return String(req.headers?.["x-client"] || "").toLowerCase() === "mobile";
+}
+
+/** Refresh token sent in the request body { refreshToken } (mobile app), if any. */
+export function readBodyRefreshToken(req) {
+  const bodyToken = req.body?.refreshToken;
+  return typeof bodyToken === "string" && bodyToken.length > 0 ? bodyToken : null;
+}
+
+/**
+ * Read the refresh token from the request body (mobile app) or the httpOnly
+ * cookie (web). The body wins: a native cookie store may still hold an older,
+ * already-rotated token, and using that one would revoke the whole session.
+ */
 export function readRefreshToken(req) {
+  const bodyToken = readBodyRefreshToken(req);
+  if (bodyToken) return bodyToken;
+
   const cookieHeader = req.headers?.cookie;
   if (cookieHeader) {
     for (const part of cookieHeader.split(";")) {

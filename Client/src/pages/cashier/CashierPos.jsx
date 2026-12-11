@@ -165,9 +165,13 @@ const CashierPos = () => {
     try {
       setLoadingWaiterOrders(true);
       const all = await getOrders(branchId ? { b_id: branchId } : {});
+      // The API returns one row per payment, so an order can appear more than once
+      const paidIds = new Set(all.filter(o => o.pay_status === "paid").map(o => o.or_id));
+      const orders = [...new Map(all.map(o => [o.or_id, o])).values()];
       setWaiterOrders(
-        all.filter(
-          o => o.or_type === "dine-in" &&
+        orders.filter(
+          o => (o.or_type === "dine-in" ||
+                (o.or_type === "takeaway" && !paidIds.has(o.or_id))) &&
                o.or_status !== "cancelled" &&
                (!branchId || String(o.b_id) === String(branchId))
         )
