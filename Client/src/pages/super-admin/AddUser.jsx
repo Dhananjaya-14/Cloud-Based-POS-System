@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FaArrowLeft, FaPlus, FaEye, FaEyeSlash } from "react-icons/fa";
 import Sidebar from "../../layout/slidebar";
 import Header from "../../layout/header";
-import { getRoles, getBranches, getCompanies, createUser, setAuthToken, logout } from "../../services/api";
+import { getRoles, getBranches, getCompanies, createUser } from "../../services/api";
 import Spinner from "../../components/super-admin/Spinner";
 import { useToast, ToastContainer } from "../../components/super-admin/Toast";
 import { connectSocket } from "../../services/socket";
@@ -42,12 +42,6 @@ const AddUser = () => {
   });
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
     // Connect to socket for real-time updates
     connectSocket();
     fetchData();
@@ -66,10 +60,6 @@ const AddUser = () => {
       setCompanies(Array.isArray(companiesData) ? companiesData : []);
     } catch (err) {
       console.error("Fetch error:", err);
-      if (err.response?.status === 401) {
-        logout();
-        navigate("/login");
-      }
     } finally {
       setLoading(false);
     }

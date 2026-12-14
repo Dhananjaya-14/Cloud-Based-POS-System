@@ -5,6 +5,7 @@ import Sidebar from "../../layout/slidebar";
 import Header from "../../layout/header";
 import ToastMessage from "../../components/branch-admin/ToastMessage";
 import { useAuth } from "../../context/AuthContext";
+import { authFetch } from "../../services/authFetch";
 const CreatePurchaseOrder = () => {
   const { t } = useTranslation();
 const navigate = useNavigate();
@@ -41,31 +42,18 @@ setToast({
   }, []);
   const fetchData = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const supRes = await fetch("/api/suppliers", {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const supRes = await authFetch("/api/suppliers");
       if (supRes.ok) {
         const data = await supRes.json();
         setSuppliers(Array.isArray(data) ? data : data.data || []);
       }
-      const rmRes = await fetch("/api/raw-materials", {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const rmRes = await authFetch("/api/raw-materials");
       if (rmRes.ok) {
         const data = await rmRes.json();
         setRawMaterials(Array.isArray(data) ? data : data.data || []);
       }
       const b_id = user?.b_id ?? user?.B_id;
-      const bpRes = await fetch(`/api/branch_products${b_id ? `?B_id=${b_id}` : ''}`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const bpRes = await authFetch(`/api/branch_products${b_id ? `?B_id=${b_id}` : ''}`);
       if (bpRes.ok) {
         const data = await bpRes.json();
         const items = Array.isArray(data) ? data : data.data || [];
@@ -143,7 +131,6 @@ setCart(prev => prev.map(c => c.key === key ? {
       return;
     }
     setIsSubmitting(true);
-    const token = localStorage.getItem("token");
     const branchId = user?.b_id ?? user?.B_id ?? null;
     if (!branchId) {
       console.log("DEBUG — full user object:", user);
@@ -156,11 +143,10 @@ setCart(prev => prev.map(c => c.key === key ? {
       let ordersCreated = 0;
       for (const supId of supplierIds) {
         const items = groupedBySupplier[supId];
-        const orderRes = await fetch("/api/purchase-orders", {
+        const orderRes = await authFetch("/api/purchase-orders", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             sup_id: parseInt(supId, 10),
@@ -174,11 +160,10 @@ setCart(prev => prev.map(c => c.key === key ? {
         }
         const order = await orderRes.json();
         for (const item of items) {
-          const itemRes = await fetch("/api/purchase-items", {
+          const itemRes = await authFetch("/api/purchase-items", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`
             },
             body: JSON.stringify({
               po_id: order.po_id,

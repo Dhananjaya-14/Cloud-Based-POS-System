@@ -49,10 +49,7 @@ const saved = localStorage.getItem('cached_materials');
       setMaterials(items);
       localStorage.setItem('cached_materials', JSON.stringify(items));
     } catch (err) {
-      if (err?.response?.status === 401) {
-        navigate('/login');
-        return;
-      }
+      // 401s are handled globally (token refresh, then redirect to login)
       console.error('Failed to load inventory', err);
     } finally {
       setIsLoading(false);

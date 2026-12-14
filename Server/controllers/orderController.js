@@ -595,7 +595,7 @@ export const createOrder = async (req, res) => {
         `INSERT INTO "ORDER"
            (or_tax, or_totalcost, "or_totalCostWtax", or_status, or_type, u_id, b_id, table_id,
             or_notes, or_addons, or_addons_price, or_allergies, or_discount_pct, or_service_fee)
-         VALUES ($1, 0, 0, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         VALUES ($1, 0, 0, $2, $3, $4, $5, $6, $7, to_jsonb($8::text), $9, $10, $11, $12)
          RETURNING or_id`,
         [
           taxRate,
@@ -735,7 +735,7 @@ export const updateOrder = async (req, res) => {
     await client.query(
       `UPDATE "ORDER" SET
          or_status = $1, or_type = $2, u_id = $3, b_id = $4,
-         table_id = $5, or_notes = $6, or_addons = $7,
+         table_id = $5, or_notes = $6, or_addons = to_jsonb($7::text),
          or_addons_price = $8, or_allergies = $9,
          or_discount_pct = $10, or_service_fee = $11
        WHERE or_id = $12`,
@@ -758,6 +758,17 @@ export const updateOrder = async (req, res) => {
     if (table_id && existing.table_id !== table_id) {
       await client.query(`UPDATE "TABLES" SET table_status = 'occupied' WHERE table_id = $1`, [table_id]);
       emitSocketEvent(SOCKET_EVENTS.TABLE_UPDATED, { table_id: table_id, table_status: 'occupied', branch_id: existing.b_id }, { room: `branch-updates` });
+    }
+
+    // Order finished through this edit (e.g. cashier checkout): free its table
+    if (
+      table_id &&
+      existing.table_id === table_id &&
+      existing.or_status !== or_status &&
+      ["completed", "cancelled"].includes(or_status) &&
+      (await releaseTableIfNoOpenOrders(client, table_id, existing.or_id))
+    ) {
+      emitSocketEvent(SOCKET_EVENTS.TABLE_UPDATED, { table_id, table_status: 'available', branch_id: existing.b_id }, { room: `branch-updates` });
     }
 
     // Item replacements
@@ -932,7 +943,8 @@ export const patchOrder = async (req, res) => {
 
     for (const key of Object.keys(incoming)) {
       const col = key === "or_totalCostWtax" ? `"or_totalCostWtax"` : key;
-      updates.push(`${col} = $${i++}`);
+      // or_addons is a jsonb column but the app sends plain text: store it as a JSON string
+      updates.push(key === "or_addons" ? `${col} = to_jsonb($${i++}::text)` : `${col} = $${i++}`);
       const numericFields = ["or_addons_price", "or_discount_pct", "or_service_fee"];
       values.push(
         numericFields.includes(key) ? parseFloat(incoming[key]) : incoming[key],

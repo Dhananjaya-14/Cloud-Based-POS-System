@@ -1,78 +1,120 @@
 // api.js
 import axios from "axios";
+import {
+  SessionExpiredError,
+  clearSession,
+  getAccessToken,
+  getStoredUser,
+  getValidAccessToken,
+  redirectToLogin,
+  refreshAccessToken,
+  setSession,
+} from "./authSession";
 
 const BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+  import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 export const api = axios.create({
   baseURL: BASE_URL,
+  // Needed so the httpOnly refresh-token cookie is sent to /api/auth/*
+  withCredentials: true,
 });
 
-// Restore token from localStorage
-const existingToken = localStorage.getItem("token");
+// Auth endpoints never trigger a refresh/retry (a 401 there is a real answer).
+const AUTH_ENDPOINT = /\/auth\/(login|refresh|logout|forgot-password|reset-password)(?:\/|\?|$)/i;
+const ACTIVITY_LOG_ENDPOINT = /\/activity-logs(?:\/|\?|$)|\/activity-log(?:\/|\?|$)/i;
 
-if (existingToken) {
-  api.defaults.headers.common[
-    "Authorization"
-  ] = `Bearer ${existingToken}`;
-}
+const activityLogFallback = (status) => {
+  console.warn(`[AUTH] ${status} on activity logs endpoint - returning safe fallback instead of logging out`);
+  return {
+    status: 200,
+    statusText: "OK",
+    data: {
+      total: 0,
+      page: 1,
+      limit: 20,
+      totalPages: 0,
+      logs: [],
+      _mock: true,
+      message: "Activity logs feature is not yet implemented on the backend",
+    },
+  };
+};
 
-// Global response interceptor — only clears token and redirects on 401 (expired/invalid token)
-// A 403 (permission denied) means the user IS authenticated — do NOT log them out
+// Attach the current access token to every request, refreshing it first
+// if it is about to expire.
+api.interceptors.request.use(async (config) => {
+  const url = String(config.url || "");
+  if (AUTH_ENDPOINT.test(url)) return config;
+
+  let token;
+  try {
+    token = await getValidAccessToken();
+  } catch (err) {
+    if (err instanceof SessionExpiredError) redirectToLogin();
+    throw err;
+  }
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// On 401: refresh the access token once and replay the request.
+// If the refresh is refused, the session is over → go to login.
+// A 403 (permission denied) means the user IS authenticated — do NOT log them out.
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    // Check if this is an activity logs endpoint - skip 401 handling for these
-    const url = String(error.config?.url || "");
-    const isActivityLogEndpoint = /\/activity-logs(?:\/|\?|$)|\/activity-log(?:\/|\?|$)/i.test(url);
+  async (error) => {
+    const config = error.config || {};
+    const status = error.response?.status;
+    const url = String(config.url || "");
+    const isActivityLog = ACTIVITY_LOG_ENDPOINT.test(url);
 
-    // If it's an activity log endpoint and we get a 401/404/500, return a mock response instead of logging out
-    if (error.response?.status && isActivityLogEndpoint) {
-      const status = error.response.status;
-      if (status === 401 || status === 404 || status === 500) {
-        console.warn(`[AUTH] ${status} on activity logs endpoint - returning safe fallback instead of logging out`);
-        return Promise.resolve({
-          status: 200,
-          statusText: "OK",
-          data: {
-            total: 0,
-            page: 1,
-            limit: 20,
-            totalPages: 0,
-            logs: [],
-            _mock: true,
-            message: "Activity logs feature is not yet implemented on the backend"
-          }
-        });
+    if (status === 401 && !AUTH_ENDPOINT.test(url) && !config._retried) {
+      try {
+        const token = await refreshAccessToken();
+        config._retried = true;
+        // The request interceptor re-attaches the (now fresh) token.
+        if (config.headers) config.headers.Authorization = `Bearer ${token}`;
+        return api(config);
+      } catch (refreshError) {
+        if (refreshError instanceof SessionExpiredError) {
+          console.warn("[AUTH] Session expired — redirecting to login.");
+          if (isActivityLog) return activityLogFallback(status);
+          redirectToLogin();
+        }
+        // Network error during refresh: keep the session, surface the original error.
+        return Promise.reject(error);
       }
     }
 
-    // Only handle 401 for non-activity log endpoints
-    if (error.response?.status === 401) {
-      console.warn("[AUTH] 401 — token expired or invalid. Clearing session and redirecting to login.");
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      delete api.defaults.headers.common["Authorization"];
-      window.location.href = "/login";
+    if (isActivityLog && (status === 401 || status === 404 || status === 500)) {
+      return activityLogFallback(status);
     }
+
     return Promise.reject(error);
   }
 );
 
+// Kept for older pages that call setAuthToken(localStorage.getItem("token")).
+// The request interceptor already reads the current token, so this only
+// stores or clears it.
 export const setAuthToken = (token) => {
   if (token) {
-    api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
     localStorage.setItem("token", token);
   } else {
-    delete api.defaults.headers.common["Authorization"];
-    localStorage.removeItem("token");
+    clearSession("logout");
   }
 };
 
 export const login = async ({ u_email, u_pw }) => {
   const res = await api.post("/auth/login", { u_email, u_pw });
-  return res.data;
+  const data = res.data;
+  const accessToken = data?.accessToken || data?.token;
+  if (accessToken) setSession({ accessToken, user: data.user });
+  return data;
 };
+
+export const refreshSession = () => refreshAccessToken();
 
 export const requestPasswordReset = async (u_email) => {
   const res = await api.post("/auth/forgot-password", { u_email });
@@ -84,29 +126,27 @@ export const resetPassword = async ({ token, password }) => {
   return res.data;
 };
 
+// Revokes this device's refresh token (sent via cookie) and clears local state.
 export const logout = async () => {
   try {
     await api.post("/auth/logout");
   } finally {
-    setAuthToken(null);
-    localStorage.removeItem("user");
+    clearSession("logout");
+  }
+};
+
+// Revokes every session for this user on all devices.
+export const logoutAllDevices = async () => {
+  try {
+    await api.post("/auth/logout-all");
+  } finally {
+    clearSession("logout");
   }
 };
 
 export const getCurrentUser = () => {
-  const token = localStorage.getItem("token");
-  const raw = localStorage.getItem("user");
-
-  if (!token || !raw) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(raw);
-  } catch (error) {
-    localStorage.removeItem("user");
-    return null;
-  }
+  if (!getAccessToken()) return null;
+  return getStoredUser();
 };
 
 // ---------------- BRANCHES ----------------

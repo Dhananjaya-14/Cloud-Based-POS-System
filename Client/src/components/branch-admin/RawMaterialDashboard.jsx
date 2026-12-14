@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import React, { useState, useEffect } from 'react';
 import ReorderModal from './ReorderModal';
+import { authFetch } from "../../services/authFetch";
 const InventoryDashboard = () => {
   const { t } = useTranslation();
 const [materials, setMaterials] = useState([]);
@@ -11,7 +12,7 @@ const [materials, setMaterials] = useState([]);
   }, []);
   const fetchMaterials = async () => {
     try {
-      const response = await fetch('/api/raw-materials');
+      const response = await authFetch('/api/raw-materials');
       const data = await response.json();
       setMaterials(data); // Returns rm_id, rm_name, stock_qty, record_level, low_stock
     } catch (err) {

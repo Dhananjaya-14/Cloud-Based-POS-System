@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import React, { useState, useEffect } from "react";
 import ReceiveOrderModal from "./ReceiveOrderModal";
+import { authFetch } from "../../services/authFetch";
 const SupplierDetailView = ({
   supplier,
   onBack,
@@ -24,27 +25,14 @@ const [orders, setOrders] = useState([]);
     if (!supplier?.sup_id) return;
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const poRes = await fetch(`/api/purchase-orders/supplier/${supplier.sup_id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const poRes = await authFetch(`/api/purchase-orders/supplier/${supplier.sup_id}`);
       const poList = await poRes.json();
       const actualPOList = Array.isArray(poList) ? poList : poList.data || [];
-      const payRes = await fetch(`/api/supplier-payments/supplier/${supplier.sup_id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
+      const payRes = await authFetch(`/api/supplier-payments/supplier/${supplier.sup_id}`);
       const payData = await payRes.json();
       const payments = Array.isArray(payData) ? payData : payData.data || [];
       const mergedData = await Promise.all(actualPOList.map(async po => {
-        const itemRes = await fetch(`/api/purchase-items/order/${po.po_id}`, {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+        const itemRes = await authFetch(`/api/purchase-items/order/${po.po_id}`);
         const itemData = await itemRes.json();
         return {
           ...po,
@@ -70,16 +58,14 @@ const [orders, setOrders] = useState([]);
     if (!method) return;
     setProcessingId(selectedOrder.po_id);
     try {
-      const token = localStorage.getItem("token");
 
       // 1. Mark as received and process waste/return/stock
       // Payment is always based on the full ordered quantity — waste and
       // returns don't reduce what's owed to the supplier.
-      const receiveRes = await fetch(`/api/purchase-orders/${selectedOrder.po_id}/receive`, {
+      const receiveRes = await authFetch(`/api/purchase-orders/${selectedOrder.po_id}/receive`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
           items: itemsPayload
@@ -99,11 +85,10 @@ const [orders, setOrders] = useState([]);
         const gross = Number(orderedItem?.qty) || 0;
         return sum + gross * Number(item.unit_price || 0);
       }, 0);
-      await fetch(`/api/supplier-payments`, {
+      await authFetch(`/api/supplier-payments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
           sup_id: supplier.sup_id,

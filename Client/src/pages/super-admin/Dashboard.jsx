@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Sidebar from "../../layout/slidebar";
 import Header from "../../layout/header";
-import { getUsers, getCompanies, setAuthToken, logout } from "../../services/api";
+import { getUsers, getCompanies } from "../../services/api";
 import Spinner from "../../components/super-admin/Spinner";
 import {
   Home,
@@ -188,12 +188,6 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
     fetchData();
   }, [navigate]);
 
@@ -207,10 +201,6 @@ const Dashboard = () => {
       setCompanies(Array.isArray(cd) ? cd : []);
     } catch (err) {
       console.error("Dashboard fetch error:", err);
-      if (err.response?.status === 401) {
-        logout();
-        navigate("/login");
-      }
     } finally {
       setLoading(false);
     }

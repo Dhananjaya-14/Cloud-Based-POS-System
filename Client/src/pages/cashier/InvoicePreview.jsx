@@ -5,6 +5,7 @@ import { FaPrint, FaTimes } from "react-icons/fa";
 import { printReceipt } from "../../utils/printReceipt";
 import { useAuth } from "../../context/AuthContext";
 import { getCompanyById } from "../../services/api";
+import { authFetch } from "../../services/authFetch";
 
 const defaultState = {
   orderId: "INV-0000000",
@@ -31,7 +32,7 @@ const InvoicePreview = () => {
   const { t } = useTranslation();
 const navigate = useNavigate();
   const location = useLocation();
-  const { token, user } = useAuth();
+  const { user } = useAuth();
   const [companySettings, setCompanySettings] = useState({});
 
   const invoice = useMemo(() => ({
@@ -84,11 +85,10 @@ const navigate = useNavigate();
     };
 
     try {
-      const response = await fetch("/api/payments", {
+      const response = await authFetch("/api/payments", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
         },
         body: JSON.stringify(paymentPayload),
       });

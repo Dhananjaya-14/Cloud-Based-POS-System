@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Sidebar from "../../layout/slidebar";
 import Header from "../../layout/header";
 import AddBranchWizard from "../../components/admin/AddBranchModal";
-import { getBranches, getCompanies, setAuthToken, logout } from "../../services/api";
+import { getBranches, getCompanies } from "../../services/api";
 import { connectSocket, joinBranchUpdatesRoom, SOCKET_EVENTS } from "../../services/socket";
 import Spinner from "../../components/super-admin/Spinner";
 import { useToast, ToastContainer } from "../../components/super-admin/Toast";
@@ -79,12 +79,6 @@ const SuperAdminBranchManagement = () => {
   const { toasts, removeToast, toast } = useToast();
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login");
-      return;
-    }
-    setAuthToken(token);
 
     const socket = connectSocket();
     joinBranchUpdatesRoom();
@@ -155,10 +149,6 @@ const SuperAdminBranchManagement = () => {
       setCompanies(Array.isArray(cData) ? cData : []);
     } catch (err) {
       console.error("fetch error:", err);
-      if (err.response?.status === 401) {
-        logout();
-        navigate("/login");
-      }
       toast.error("Failed to load data", "Please refresh the page and try again.");
     } finally {
       setLoading(false);

@@ -10,21 +10,13 @@ import PasswordField from "../../components/admin/PasswordField";
 import StatusToggle from "../../components/admin/StatusToggle";
 import profileImage from "../../assets/images/Ellipse 11.png";
 import plusImage from "../../assets/images/Plus circle.png";
-import { createUser, getBranches, getRoles } from "../../services/api";
+import { createUser, getBranches, getCurrentUser, getRoles } from "../../services/api";
 import { Link } from 'react-router-dom';
 import { useAuth } from "../../context/AuthContext";
 const PHONE_RE = /^07[0-9]{8}$/;
+// Company of the signed-in user (kept up to date on every token refresh)
 function getComIdFromToken() {
-try {
-    const token = localStorage.getItem("token");
-    if (!token) return null;
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const userData = JSON.parse(window.atob(base64));
-    return userData.com_id || null;
-  } catch {
-    return null;
-  }
+  return getCurrentUser()?.com_id ?? null;
 }
 const AddUser = () => {
   const { t } = useTranslation();

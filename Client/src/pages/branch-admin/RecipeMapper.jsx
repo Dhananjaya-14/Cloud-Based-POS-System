@@ -7,7 +7,7 @@ import Header from "../../layout/header";
 import { useAuth } from "../../context/AuthContext";
 import { getBranchProducts, getBranches, getCategories, getProducts, getRecipes } from "../../services/api";
 const PAGE_SIZE = 6;
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 const IMAGE_BASE_URL = API_BASE_URL.replace(/\/api\/?$/i, "");
 const resolveProductImage = value => {
   if (!value) return "";

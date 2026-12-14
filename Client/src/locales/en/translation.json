@@ -853,6 +853,8 @@
   "Order placed successfully!": "success",
   "Order updated successfully!": "success",
   "waiter": {
+    "dine_in": "Dine-in",
+    "takeaway": "Takeaway",
     "loading_waiter_system": "Loading Waiter System...",
     "hotel_pos": "Hotel POS",
     "point_of_sale_system": "Point of Sale System",

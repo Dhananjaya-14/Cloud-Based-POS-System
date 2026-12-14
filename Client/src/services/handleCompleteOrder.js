@@ -1,17 +1,16 @@
+import { authFetch } from "./authFetch";
 /**
  * Logic to complete an order using existing routes:
  * 1. PATCH /api/purchase-orders/:id/status
  * 2. POST /api/supplier-payments
  */
 export const handleCompleteOrderLogic = async (order, supplierId, paymentMethod) => {
-  const token = localStorage.getItem("token");
 
   // 1. Update Order Status to 'received'
-  const statusRes = await fetch(`/api/purchase-orders/${order.po_id}/status`, {
+  const statusRes = await authFetch(`/api/purchase-orders/${order.po_id}/status`, {
     method: 'PATCH',
     headers: { 
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}` 
     },
     body: JSON.stringify({ status: 'received' })
   });
@@ -25,11 +24,10 @@ export const handleCompleteOrderLogic = async (order, supplierId, paymentMethod)
   // We calculate total from items if order.total_price isn't directly in the object
   const totalAmount = order.items.reduce((sum, item) => sum + parseFloat(item.price || 0), 0);
 
-  const payRes = await fetch(`/api/supplier-payments`, {
+  const payRes = await authFetch(`/api/supplier-payments`, {
     method: 'POST',
     headers: { 
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}` 
     },
     body: JSON.stringify({
       sup_id: supplierId,

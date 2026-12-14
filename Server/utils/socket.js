@@ -1,7 +1,9 @@
 // Server/utils/socket.js
-import jwt from "jsonwebtoken";
+import { verifyAccessToken } from "./tokenService.js";
 import { Server } from "socket.io";
 import { ROLES } from "../middleware/authMiddleware.js";
+import { corsOrigin, corsOriginsLabel } from "./corsOrigins.js";
+import pool from "../config/database.js";
 
 let io;
 
@@ -65,11 +67,6 @@ function extractSocketToken(socket) {
   const authToken = socket.handshake.auth?.token;
   if (typeof authToken === "string" && authToken.length > 0) {
     return authToken;
-  }
-
-  const queryToken = socket.handshake.query?.token;
-  if (typeof queryToken === "string" && queryToken.length > 0) {
-    return queryToken;
   }
 
   const headerToken = socket.handshake.headers?.authorization;
@@ -142,6 +139,19 @@ export const emitBranchEvent = (eventName, branchData, branchId = null) => {
   return true;
 };
 
+/** Close every open socket of a user (after logout-all, password change, deactivation). */
+export const disconnectUserSockets = (userId) => {
+  if (!io || userId == null) return 0;
+  let count = 0;
+  for (const socket of io.sockets.sockets.values()) {
+    if (Number(socket.user?.u_id) === Number(userId)) {
+      socket.disconnect(true);
+      count++;
+    }
+  }
+  return count;
+};
+
 export const initializeSocket = (httpServer) => {
   if (io) {
     return io;
@@ -149,13 +159,13 @@ export const initializeSocket = (httpServer) => {
 
   io = new Server(httpServer, {
     cors: {
-      origin: process.env.CLIENT_URL || "*",
+      origin: corsOrigin,
       credentials: true,
       methods: ["GET", "POST"],
     },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = extractSocketToken(socket);
 
@@ -167,7 +177,16 @@ export const initializeSocket = (httpServer) => {
         return next(new Error("JWT_SECRET is not configured."));
       }
 
-      socket.user = jwt.verify(token, process.env.JWT_SECRET);
+      socket.user = verifyAccessToken(token);
+
+      // Sockets live for hours, so check the account is still active here.
+      const { rows } = await pool.query('SELECT u_status FROM "User" WHERE u_id = $1', [
+        socket.user.u_id,
+      ]);
+      if (!rows[0] || rows[0].u_status === false) {
+        return next(new Error("Unauthorized socket connection."));
+      }
+
       return next();
     } catch (error) {
       console.error("Socket auth error:", error.message);
@@ -175,7 +194,18 @@ export const initializeSocket = (httpServer) => {
     }
   });
 
-  console.log("✓ Socket.IO initialized with CORS origin:", process.env.CLIENT_URL || "*");
+  // A socket is only authenticated at connect time. Drop it when its access
+  // token expires; the client reconnects with its refreshed token, or fails
+  // if the session was revoked in the meantime.
+  io.on("connection", (socket) => {
+    const expMs = Number(socket.user?.exp) * 1000;
+    if (!Number.isFinite(expMs)) return;
+    const delay = Math.min(Math.max(expMs - Date.now(), 0), 2 ** 31 - 1);
+    const timer = setTimeout(() => socket.disconnect(true), delay);
+    socket.on("disconnect", () => clearTimeout(timer));
+  });
+
+  console.log("✓ Socket.IO initialized with CORS origin:", corsOriginsLabel);
 
   io.on("connection", (socket) => {
     const roleId = Number(socket.user?.role_id);

@@ -11,6 +11,7 @@ import { FaExclamationTriangle } from "react-icons/fa";
 import { FiPlus, FiSearch } from "react-icons/fi";
 import { Mail, MapPin, Phone, Store } from "lucide-react";
 import { validateSupplierContact } from "../../utils/supplierValidation";
+import { authFetch } from "../../services/authFetch";
 
 // ─── Modal & Field Components ────────────────────────────────────────────────
 const Modal = ({ title, subtitle, onClose, children }) => (
@@ -109,12 +110,7 @@ const SupplierManagement = () => {
         setSuppliers(Array.isArray(data) ? data : []);
       } catch (apiError) {
         console.warn("API service failed, trying direct fetch:", apiError);
-        const token = localStorage.getItem("token");
-        const res = await fetch("/api/suppliers", {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+        const res = await authFetch("/api/suppliers");
         if (!res.ok) throw new Error(`Failed to fetch suppliers (${res.status})`);
         const data = await res.json();
         const suppliersList = Array.isArray(data) ? data : data.suppliers || [];

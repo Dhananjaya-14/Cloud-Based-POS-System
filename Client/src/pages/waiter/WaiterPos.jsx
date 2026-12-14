@@ -39,7 +39,7 @@ import {
   updateOrder
 } from "../../services/api";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 const IMAGE_BASE_URL = API_BASE_URL.replace(/\/api\/?$/i, "");
 
 const resolveProductImage = (value) => {
@@ -108,6 +108,9 @@ const navigate = useNavigate();
 
   const [tables, setTables] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
+  const [orderType, setOrderType] = useState("dine-in");
+  const isTakeaway = orderType === "takeaway";
+  const needsTable = !isTakeaway && !selectedTable;
 
   const [orderAllergies, setOrderAllergies] = useState("");
   const [orderAddOns, setOrderAddOns] = useState("");
@@ -362,6 +365,7 @@ const navigate = useNavigate();
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       cart: [...cart],
       selectedTable,
+      orderType,
       orderAllergies,
       orderAddOns,
       orderNotes
@@ -375,13 +379,14 @@ const navigate = useNavigate();
 
     setCart([]);
     setSelectedTable(null);
+    setOrderType("dine-in");
     setOrderAllergies("");
     setOrderAddOns("");
     setOrderNotes("");
     showToast("Order put on hold.", "success");
   };
 
-  const submitOrder = async (orderCart, orderTable, notes, addOns, allergies) => {
+  const submitOrder = async (orderCart, type, orderTable, notes, addOns, allergies) => {
     if (!orderCart.length || submittingRef.current) return false;
     try {
       submittingRef.current = true;
@@ -393,7 +398,8 @@ const navigate = useNavigate();
       const calculatedTotal = calculatedTaxableBase + calculatedTaxAmount;
 
       const orderPayload = {
-        table_id: orderTable.table_id,
+        or_type: type,
+        table_id: type === "takeaway" ? null : orderTable.table_id,
         or_tax: taxRate,
         or_totalcost: Number(calculatedTaxableBase.toFixed(2)),
         or_totalCostWtax: Number(calculatedTotal.toFixed(2)),
@@ -445,10 +451,13 @@ const navigate = useNavigate();
   const handleRestoreHeldOrder = async (heldOrder) => {
     if (processingOrderIds.includes(heldOrder.id)) return;
     
-    if (!heldOrder.selectedTable) {
+    const heldType = heldOrder.orderType || "dine-in";
+
+    if (heldType === "dine-in" && !heldOrder.selectedTable) {
       showToast("Table required to confirm order. Restored to cart.", "error");
       setCart(heldOrder.cart);
       setSelectedTable(null);
+      setOrderType(heldType);
       setOrderAllergies(heldOrder.orderAllergies || "");
       setOrderAddOns(heldOrder.orderAddOns || "");
       setOrderNotes(heldOrder.orderNotes || "");
@@ -461,6 +470,7 @@ const navigate = useNavigate();
     
     const success = await submitOrder(
       heldOrder.cart, 
+      heldType,
       heldOrder.selectedTable, 
       heldOrder.orderNotes, 
       heldOrder.orderAddOns, 
@@ -484,6 +494,7 @@ const navigate = useNavigate();
   const handleEditHeldOrder = (heldOrder) => {
     setCart(heldOrder.cart);
     setSelectedTable(heldOrder.selectedTable || null);
+    setOrderType(heldOrder.orderType || "dine-in");
     setOrderAllergies(heldOrder.orderAllergies || "");
     setOrderAddOns(heldOrder.orderAddOns || "");
     setOrderNotes(heldOrder.orderNotes || "");
@@ -492,14 +503,15 @@ const navigate = useNavigate();
   };
 
   const handlePlaceOrder = async () => {
-    if (!selectedTable) {
+    if (needsTable) {
       showToast("Please select a table", "error");
       return;
     }
-    const success = await submitOrder(cart, selectedTable, orderNotes, orderAddOns, orderAllergies);
+    const success = await submitOrder(cart, orderType, selectedTable, orderNotes, orderAddOns, orderAllergies);
     if (success) {
       setCart([]);
       setSelectedTable(null);
+      setOrderType("dine-in");
       setOrderNotes("");
       setOrderAddOns("");
       setOrderAllergies("");
@@ -524,6 +536,7 @@ const navigate = useNavigate();
       table = { table_id: order.table_id, table_number: order.table_id, table_capacity: "Unknown" };
     }
     setSelectedTable(table || null);
+    setOrderType(order.or_type === "takeaway" ? "takeaway" : "dine-in");
     setOrderNotes(order.or_notes || "");
     setOrderAddOns(order.or_addons || "");
     setOrderAllergies(order.or_allergies || "");
@@ -531,7 +544,7 @@ const navigate = useNavigate();
   };
 
   const handleUpdateOrder = async () => {
-    if (!selectedTable) {
+    if (needsTable) {
       showToast("Please select a table", "error");
       return;
     }
@@ -543,7 +556,8 @@ const navigate = useNavigate();
       const calculatedTotal = calculatedTaxableBase + calculatedTaxAmount;
 
       const orderPayload = {
-        table_id: selectedTable.table_id,
+        or_type: orderType,
+        table_id: isTakeaway ? null : selectedTable.table_id,
         or_tax: taxRate,
         or_totalcost: Number(calculatedTaxableBase.toFixed(2)),
         or_totalCostWtax: Number(calculatedTotal.toFixed(2)),
@@ -562,6 +576,7 @@ const navigate = useNavigate();
       showToast("Order updated successfully!", "success");
       setCart([]);
       setSelectedTable(null);
+      setOrderType("dine-in");
       setOrderNotes("");
       setOrderAddOns("");
       setOrderAllergies("");
@@ -722,7 +737,10 @@ const navigate = useNavigate();
               return (
                 <button
                   key={t.table_id}
-                  onClick={() => setSelectedTable(t)}
+                  onClick={() => {
+                    setSelectedTable(t);
+                    setOrderType("dine-in");
+                  }}
                   disabled={!isAvailable}
                   className={`relative flex flex-col items-center justify-center p-4 rounded-2xl border-2 transition-all ${
                     !isAvailable
@@ -864,7 +882,31 @@ const navigate = useNavigate();
         </div>
 
         <div className="flex-1 overflow-y-auto bg-slate-50">
+          {/* Order Type Toggle */}
+          <div className="mx-4 mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1">
+            {[
+              { value: "dine-in", label: t("waiter.dine_in", "Dine-in") },
+              { value: "takeaway", label: t("waiter.takeaway", "Takeaway") },
+            ].map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={orderType === option.value}
+                onClick={() => {
+                  setOrderType(option.value);
+                  if (option.value === "takeaway") setSelectedTable(null);
+                }}
+                className={`rounded-lg py-2 text-sm font-bold transition-colors ${
+                  orderType === option.value ? "bg-[#0A5BAE] text-white shadow-sm" : "text-slate-500 hover:bg-slate-50"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
           {/* Selected Table Info */}
+          {!isTakeaway && (
           <div className="mx-4 mt-4 bg-white rounded-2xl border border-blue-100 p-4 shadow-sm flex items-center gap-4">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#0A5BAE]">
               <MdTableBar className="h-5 w-5" />
@@ -878,6 +920,7 @@ const navigate = useNavigate();
               </p>
             </div>
           </div>
+          )}
 
           {/* Cart Items */}
           <div className="p-3 space-y-3">
@@ -976,7 +1019,7 @@ const navigate = useNavigate();
               </button>
               <button
                 onClick={editingOrderId ? handleUpdateOrder : handlePlaceOrder}
-                disabled={cart.length === 0 || !selectedTable || submitting}
+                disabled={cart.length === 0 || needsTable || submitting}
                 className="flex-[2] flex items-center justify-center gap-2 rounded-xl bg-[#55C24A] py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-[#49b03f] disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-slate-200 disabled:text-slate-400"
               >
                 {submitting ? t("waiter.processing", "Processing...") : (editingOrderId ? t("waiter.update", "Update Order") : t("waiter.confirm", "Confirm"))}
@@ -989,6 +1032,7 @@ const navigate = useNavigate();
                   setEditingHeldOrderId(null);
                   setCart([]);
                   setSelectedTable(null);
+                  setOrderType("dine-in");
                   setOrderNotes("");
                   setOrderAddOns("");
                   setOrderAllergies("");
@@ -999,7 +1043,7 @@ const navigate = useNavigate();
               </button>
             )}
           </div>
-          {!selectedTable && cart.length > 0 && (
+          {needsTable && cart.length > 0 && (
              <p className="text-center text-red-500 text-xs font-bold mt-3">{t("waiter.select_a_table_to_confirm_order", "Select a table to confirm order.")}</p>
           )}
         </div>
@@ -1076,6 +1120,11 @@ const navigate = useNavigate();
                               <FaTrashAlt className="h-3.5 w-3.5" />
                             </button>
                           </div>
+                          {order.or_type === "takeaway" && (
+                            <div className="flex h-7 items-center justify-center rounded-lg bg-blue-50 px-2 text-xs font-black text-[#0A5BAE]">
+                              {t("waiter.takeaway", "Takeaway")}
+                            </div>
+                          )}
                           {order.table_id && (
                             <div className="flex h-7 min-w-[32px] items-center justify-center rounded-lg bg-blue-50 px-2 text-sm font-black text-[#0A5BAE]">
                               {tables.find(t => String(t.table_id) === String(order.table_id))?.table_number || order.table_id}
@@ -1182,6 +1231,11 @@ const navigate = useNavigate();
                               {t("waiter.on_hold", "On Hold")}
                             </span>
                           </div>
+                          {ho.orderType === "takeaway" && (
+                            <div className="flex h-7 items-center justify-center rounded-lg bg-blue-50 px-2 text-xs font-black text-[#0A5BAE]">
+                              {t("waiter.takeaway", "Takeaway")}
+                            </div>
+                          )}
                           {ho.selectedTable && (
                             <div className="flex flex-col items-end"> 
                               <div className="flex h-7 min-w-[32px] items-center justify-center rounded-lg bg-blue-50 px-2 text-sm font-black text-[#0A5BAE]">

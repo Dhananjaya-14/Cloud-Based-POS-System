@@ -1,7 +1,8 @@
 import bcrypt from "bcryptjs";
 import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
-import { emitUserEventToBranch, emitSocketEvent, SOCKET_EVENTS, getBranchUserRoom, getCompanyRoom } from "../utils/socket.js";
+import { emitUserEventToBranch, emitSocketEvent, SOCKET_EVENTS, getBranchUserRoom, getCompanyRoom, disconnectUserSockets } from "../utils/socket.js";
+import { issueRefreshToken, revokeAllUserRefreshTokens, setRefreshCookie } from "../utils/tokenService.js";
 
 async function hashPassword(password) {
   const salt = await bcrypt.genSalt(10);
@@ -422,6 +423,21 @@ export async function updateUser(req, res, next) {
     const result = await pool.query(updateQuery, params);
     const updatedUser = result.rows[0];
 
+    // A new password or a deactivated account ends every existing session.
+    const passwordChanged = Boolean(hashedPassword);
+    const deactivated = updatedUser?.u_status === false;
+    if (updatedUser && (passwordChanged || deactivated)) {
+      await revokeAllUserRefreshTokens(updatedUser.u_id);
+      disconnectUserSockets(updatedUser.u_id);
+
+      // Changing your own password keeps you signed in on this device only.
+      const isSelf = Number(req.user?.u_id) === Number(updatedUser.u_id);
+      if (isSelf && !deactivated) {
+        const fresh = await issueRefreshToken(updatedUser.u_id, req);
+        setRefreshCookie(res, fresh.token, fresh.expiresAt);
+      }
+    }
+
     // Get role name for the updated user
     const roleRes = await pool.query('SELECT role_name FROM "Role" WHERE role_id = $1', [targetRoleId]);
     const roleName = roleRes.rows[0]?.role_name || "Unknown";
@@ -526,6 +542,9 @@ export async function deleteUser(req, res, next) {
 
     // Emit socket event to notify about user deletion
     // Emit to global room for super admins
+    // Refresh tokens are removed by ON DELETE CASCADE; close open sockets too.
+    disconnectUserSockets(id);
+
     emitSocketEvent(SOCKET_EVENTS.USER_DELETED, deletionPayload, { room: "branch-updates" });
 
     // Emit to company room
