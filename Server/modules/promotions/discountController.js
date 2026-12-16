@@ -1,5 +1,6 @@
 import pool from "../../config/database.js";
 
+import { isUuid, parseId } from "../../utils/ids.js";
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
@@ -58,10 +59,10 @@ function validateDiscountBody(body, isUpdate = false) {
     )
       errors.push("discount_amount must be a non-negative number.");
 
-    if (Bpro_id === undefined || Bpro_id === null || isNaN(Bpro_id))
+    if (!isUuid(Bpro_id))
       errors.push("Bpro_id (Branch Product ID) is required.");
 
-    if (b_id === undefined || b_id === null || isNaN(b_id))
+    if (!isUuid(b_id))
       errors.push("b_id (Branch ID) is required.");
   }
 
@@ -233,7 +234,7 @@ export const getDiscountById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -347,7 +348,7 @@ export const updateDiscount = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -466,7 +467,7 @@ export const patchDiscount = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -550,7 +551,7 @@ export const deleteDiscount = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -576,7 +577,7 @@ export const toggleDiscount = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -637,7 +638,7 @@ export const applyDiscount = async (req, res) => {
 
     const discount = rows[0];
 
-    if (discount.b_id && branch_id && discount.b_id !== parseInt(branch_id))
+    if (discount.b_id && branch_id && discount.b_id !== parseId(branch_id))
       return res.status(403).json({
         success: false,
         message: "Discount not valid for this branch.",
@@ -646,7 +647,7 @@ export const applyDiscount = async (req, res) => {
     if (
       discount.cust_id &&
       customer_id &&
-      discount.cust_id !== parseInt(customer_id)
+      discount.cust_id !== parseId(customer_id)
     )
       return res.status(403).json({
         success: false,
@@ -705,7 +706,7 @@ export const redeemDiscount = async (req, res) => {
     const { or_id, discount_amount } = req.body;
 
     const errors = [];
-    if (isNaN(id)) errors.push("Invalid discount ID.");
+    if (!isUuid(id)) errors.push("Invalid discount ID.");
     if (!or_id) errors.push("or_id (order ID) is required.");
     if (
       discount_amount === undefined ||
@@ -775,7 +776,7 @@ export const validateCoupon = async (req, res) => {
 
     const discount = rows[0];
 
-    if (discount.b_id && branch_id && discount.b_id !== parseInt(branch_id))
+    if (discount.b_id && branch_id && discount.b_id !== parseId(branch_id))
       return res.status(403).json({
         success: false,
         valid: false,
@@ -876,7 +877,7 @@ export const checkComboDiscount = async (req, res) => {
       `SELECT * FROM discount
        WHERE discount_type = 'combo'
          AND is_active = true
-         AND "Bpro_id" = ANY($1::int[])
+         AND "Bpro_id" = ANY($1::uuid[])
          AND (b_id = $2 OR b_id IS NULL)`,
       [branch_product_ids, branch_id ?? null],
     );

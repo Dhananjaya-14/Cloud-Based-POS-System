@@ -2,6 +2,7 @@ import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { getIO, SOCKET_EVENTS, getBranchInventoryRoom } from "../utils/socket.js";
 
+import { isUuid, parseId } from "../utils/ids.js";
 function convertToBaseUnit(quantity, fromUnit) {
   const unit = (fromUnit ?? "").toLowerCase().trim();
   if (unit === "g")  return quantity / 1000;
@@ -153,7 +154,7 @@ async function adjustRecipeIngredients(client, pro_id, b_id, quantity, operation
        WHERE rm_id = $2
          AND (
            b_id = $3
-           OR (b_id IS NULL AND $3::integer IS NULL)
+           OR (b_id IS NULL AND $3::uuid IS NULL)
          )`,
       [convertedQty, recipe.rawmaterial_id, b_id ?? null]
     );
@@ -166,9 +167,9 @@ export async function getBranchProducts(req, res, next) {
     const { role_id, com_id } = req.user;
     const branchId = req.query?.b_id ?? req.query?.B_id;
 
-    if (branchId !== undefined && !isPositiveInt(branchId)) {
+    if (branchId !== undefined && !isUuid(branchId)) {
       res.status(400);
-      throw new Error("b_id must be a positive integer");
+      throw new Error("b_id must be a valid UUID");
     }
 
     let query = `
@@ -241,7 +242,7 @@ export async function getBranchProducts(req, res, next) {
 
     if (branchId !== undefined) {
       conditions.push(`bp."B_id" = $${conditions.length + 1}`);
-      values.push(Number(branchId));
+      values.push(parseId(branchId));
     }
 
     if (conditions.length > 0) {
@@ -268,7 +269,7 @@ export async function getBranchProductById(req, res, next) {
   try {
     const { id } = req.params;
     const { role_id, com_id } = req.user;
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch product id");
     }
@@ -409,17 +410,17 @@ export async function createBranchProduct(req, res, next) {
       res.status(400);
       throw new Error("pro_price must be a non-negative number");
     }
-    if (!isPositiveInt(Cat_id)) {
+    if (!isUuid(Cat_id)) {
       res.status(400);
-      throw new Error("cat_id must be a positive integer");
+      throw new Error("cat_id must be a valid UUID");
     }
-    if (!isPositiveInt(pro_id)) {
+    if (!isUuid(pro_id)) {
       res.status(400);
-      throw new Error("pro_id must be a positive integer");
+      throw new Error("pro_id must be a valid UUID");
     }
-    if (!isPositiveInt(B_id)) {
+    if (!isUuid(B_id)) {
       res.status(400);
-      throw new Error("B_id must be a positive integer");
+      throw new Error("B_id must be a valid UUID");
     }
     if (low_stock_limit !== undefined && !isNonNegativeNumber(low_stock_limit)) {
       res.status(400);
@@ -493,7 +494,7 @@ export async function createBranchProduct(req, res, next) {
 
     if (productType === 'pre_made') {
       // Deduct raw-material ingredients via recipe mapper (pre-made product prep)
-      await adjustRecipeIngredients(client, Number(pro_id), Number(B_id), neededQty, "subtract");
+      await adjustRecipeIngredients(client, parseId(pro_id), parseId(B_id), neededQty, "subtract");
     }
 
     await client.query("COMMIT");
@@ -543,7 +544,7 @@ export async function updateBranchProduct(req, res, next) {
   const client = await pool.connect();
   try {
     const { id } = req.params;
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch product id");
     }
@@ -586,17 +587,17 @@ export async function updateBranchProduct(req, res, next) {
       res.status(400);
       throw new Error("pro_price must be a non-negative number");
     }
-    if (Cat_id !== undefined && !isPositiveInt(Cat_id)) {
+    if (Cat_id !== undefined && !isUuid(Cat_id)) {
       res.status(400);
-      throw new Error("cat_id must be a positive integer");
+      throw new Error("cat_id must be a valid UUID");
     }
-    if (pro_id !== undefined && !isPositiveInt(pro_id)) {
+    if (pro_id !== undefined && !isUuid(pro_id)) {
       res.status(400);
-      throw new Error("pro_id must be a positive integer");
+      throw new Error("pro_id must be a valid UUID");
     }
-    if (B_id !== undefined && !isPositiveInt(B_id)) {
+    if (B_id !== undefined && !isUuid(B_id)) {
       res.status(400);
-      throw new Error("B_id must be a positive integer");
+      throw new Error("B_id must be a valid UUID");
     }
     if (low_stock_limit !== undefined && !isNonNegativeNumber(low_stock_limit)) {
       res.status(400);
@@ -754,7 +755,7 @@ export async function deleteBranchProduct(req, res, next) {
   const client = await pool.connect();
   try {
     const { id } = req.params;
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch product id");
     }
@@ -845,7 +846,7 @@ export async function addStock(req, res, next) {
     const { id } = req.params;
     const { quantity } = req.body;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch product id");
     }
@@ -961,7 +962,7 @@ export async function addStock(req, res, next) {
 export async function getIngredientStatus(req, res, next) {
   try {
     const { id } = req.params;
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch product id");
     }

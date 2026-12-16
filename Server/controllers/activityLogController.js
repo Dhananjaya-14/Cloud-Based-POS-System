@@ -2,6 +2,7 @@ import pool from "../config/database.js";
 import { BRANCH_SOCKET_ROOM, SOCKET_EVENTS, emitSocketEvent } from "../utils/socket.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 
+import { parseId } from "../utils/ids.js";
 const toNumber = (value) => {
   if (value == null || value === "") {
     return null;
@@ -18,8 +19,8 @@ const toNumber = (value) => {
 export async function getActivityLogs(req, res, next) {
   try {
     const roleId = toNumber(req.user?.role_id);
-    const tokenComId = toNumber(req.user?.com_id);
-    const tokenBId = toNumber(req.user?.b_id);
+    const tokenComId = parseId(req.user?.com_id);
+    const tokenBId = parseId(req.user?.b_id);
 
     // ── pagination ──────────────────────────────────────
     const page  = Math.max(1, parseInt(req.query.page)  || 1);
@@ -56,19 +57,19 @@ export async function getActivityLogs(req, res, next) {
     // Optional user filter (admins may narrow to a specific user)
     if (u_id) {
       conditions.push(`al.u_id = $${values.length + 1}`);
-      values.push(parseInt(u_id));
+      values.push(parseId(u_id));
     }
 
     // Company filter (Super Admin only; others are already scoped)
     if (qComId && roleId === ROLES.SUPER_ADMIN) {
       conditions.push(`al.com_id = $${values.length + 1}`);
-      values.push(parseInt(qComId));
+      values.push(parseId(qComId));
     }
 
     // Branch filter
     if (qBId && (roleId === ROLES.SUPER_ADMIN || roleId === ROLES.ADMIN)) {
       conditions.push(`al.b_id = $${values.length + 1}`);
-      values.push(parseInt(qBId));
+      values.push(parseId(qBId));
     }
 
     // Module filter
@@ -159,8 +160,8 @@ export async function getActivityLogById(req, res, next) {
   try {
     const { id } = req.params;
     const roleId = toNumber(req.user?.role_id);
-    const tokenComId = toNumber(req.user?.com_id);
-    const tokenBId = toNumber(req.user?.b_id);
+    const tokenComId = parseId(req.user?.com_id);
+    const tokenBId = parseId(req.user?.b_id);
 
     const result = await pool.query(
       `SELECT
@@ -195,11 +196,11 @@ export async function getActivityLogById(req, res, next) {
     const log = result.rows[0];
 
     // Scope enforcement
-    if (roleId === ROLES.ADMIN && Number(log.com_id) !== tokenComId) {
+    if (roleId === ROLES.ADMIN && parseId(log.com_id) !== tokenComId) {
       res.status(403);
       throw new Error("You do not have permission to view this log entry");
     }
-    if (roleId === ROLES.BRANCH_ADMIN && Number(log.b_id) !== tokenBId) {
+    if (roleId === ROLES.BRANCH_ADMIN && parseId(log.b_id) !== tokenBId) {
       res.status(403);
       throw new Error("You do not have permission to view this log entry");
     }
@@ -217,8 +218,8 @@ export async function getActivityLogById(req, res, next) {
 export async function getActivityLogSummary(req, res, next) {
   try {
     const roleId = toNumber(req.user?.role_id);
-    const tokenComId = toNumber(req.user?.com_id);
-    const tokenBId = toNumber(req.user?.b_id);
+    const tokenComId = parseId(req.user?.com_id);
+    const tokenBId = parseId(req.user?.b_id);
 
     const conditions = [];
     const values     = [];
@@ -334,11 +335,11 @@ export async function purgeActivityLogs(req, res, next) {
 
     if (com_id) {
       conditions.push(`com_id = $${values.length + 1}`);
-      values.push(parseInt(com_id));
+      values.push(parseId(com_id));
     }
     if (b_id) {
       conditions.push(`b_id = $${values.length + 1}`);
-      values.push(parseInt(b_id));
+      values.push(parseId(b_id));
     }
 
     const result = await pool.query(
@@ -353,8 +354,8 @@ export async function purgeActivityLogs(req, res, next) {
         log_ids: result.rows.map((row) => row.log_id),
         deleted_count: result.rowCount,
         before,
-        com_id: com_id ? parseInt(com_id) : null,
-        b_id: b_id ? parseInt(b_id) : null,
+        com_id: com_id ? parseId(com_id) : null,
+        b_id: b_id ? parseId(b_id) : null,
       },
       { room: BRANCH_SOCKET_ROOM },
     );

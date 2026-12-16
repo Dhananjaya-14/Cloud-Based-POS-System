@@ -4,6 +4,7 @@ import { emitSocketEvent, SOCKET_EVENTS } from "../../utils/socket.js";
 import { getBranchTaxRate, recalculateOrderTotals } from "../../utils/orderTotals.js";
 import { releaseTableIfNoOpenOrders } from "../../utils/tableOccupancy.js";
 
+import { parseUuidOrThrow } from "../../utils/ids.js";
 const VALID_STATUSES = ["pending", "hold", "preparing", "completed", "cancelled"];
 const WAITER_ORDER_TYPES = ["dine-in", "takeaway"];
 
@@ -364,7 +365,7 @@ export async function createWaiterOrder(req, res, next) {
 
     // Takeaway orders never take a table, even if the client sends one
     const tableIdInt =
-      or_type === "dine-in" && table_id ? parsePositiveInt(table_id, "table_id") : null;
+      or_type === "dine-in" && table_id ? parseUuidOrThrow(table_id, "table_id") : null;
 
     let branchId = null;
     if (tableIdInt) {
@@ -452,7 +453,7 @@ export async function createWaiterOrder(req, res, next) {
 export async function deleteWaiterOrder(req, res, next) {
   try {
     const waiterId = req.user.u_id;
-    const orderId = parsePositiveInt(req.params.id, "or_id");
+    const orderId = parseUuidOrThrow(req.params.id, "or_id");
 
     const existing = await pool.query(
       `SELECT or_id, or_status, u_id, table_id

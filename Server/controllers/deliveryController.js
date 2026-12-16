@@ -53,9 +53,9 @@ const validate = (req, res, next) => {
 const v_deliveryId = param("id")
   .notEmpty()
   .withMessage("Delivery ID is required")
-  .isInt({ min: 1 })
-  .withMessage("Delivery ID must be a positive integer")
-  .toInt();
+  .isUUID()
+  .withMessage("Delivery ID must be a valid UUID")
+  .customSanitizer((v) => String(v).toLowerCase());
 
 // ─── DB error handler ─────────────────────────────────────────────────────────
 const handleDbError = (err, res, next) => {
@@ -129,9 +129,9 @@ export const getDeliveriesValidation = [
 
   query("or_id")
     .optional()
-    .isInt({ min: 1 })
-    .withMessage("or_id must be a positive integer")
-    .toInt(),
+    .isUUID()
+    .withMessage("or_id must be a valid UUID")
+    .customSanitizer((v) => String(v).toLowerCase()),
 
   validate,
 ];
@@ -304,9 +304,9 @@ export const createDeliveryValidation = [
   body("or_id")
     .notEmpty()
     .withMessage("or_id is required")
-    .isInt({ min: 1 })
-    .withMessage("or_id must be a positive integer")
-    .toInt()
+    .isUUID()
+    .withMessage("or_id must be a valid UUID")
+    .customSanitizer((v) => String(v).toLowerCase())
     .custom(async (or_id) => {
       const { rows } = await pool.query(
         'SELECT or_type, or_status FROM "ORDER" WHERE or_id = $1',
@@ -448,9 +448,9 @@ export const updateDeliveryValidation = [
   body("or_id")
     .notEmpty()
     .withMessage("or_id is required")
-    .isInt({ min: 1 })
-    .withMessage("or_id must be a positive integer")
-    .toInt()
+    .isUUID()
+    .withMessage("or_id must be a valid UUID")
+    .customSanitizer((v) => String(v).toLowerCase())
     .custom(async (or_id) => {
       const { rows } = await pool.query(
         'SELECT or_id FROM "ORDER" WHERE or_id = $1',

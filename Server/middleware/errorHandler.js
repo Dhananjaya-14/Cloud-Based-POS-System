@@ -9,6 +9,14 @@ export function notFound(req, res, next) {
 
 // General error handling middleware
 export function errorHandler(err, req, res, next) {
+  // Postgres 22P02: a malformed value such as a non-UUID id ("1", "abc").
+  // That is a bad request, not a server fault, so do not report a 500.
+  if (err?.code === "22P02") {
+    return res.status(400).json({
+      message: /uuid/i.test(err.message || "") ? "Invalid id: must be a valid UUID" : "Invalid input value",
+    });
+  }
+
   const statusCode =
     res.statusCode && res.statusCode !== 200
       ? res.statusCode

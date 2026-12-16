@@ -1,5 +1,6 @@
 import pool from "../config/database.js";
 
+import { parseUuidOrThrow } from "../utils/ids.js";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function parsePositiveInt(value, fieldName) {
@@ -105,7 +106,7 @@ export async function getReservations(req, res, next) {
 // ─── GET /api/reservations/:id ───────────────────────────────────────────────
 export async function getReservationById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "reserv_id");
+    const id = parseUuidOrThrow(req.params.id, "reserv_id");
 
     const result = await pool.query(
       `SELECT
@@ -143,7 +144,7 @@ export async function getReservationById(req, res, next) {
 // ─── GET /api/reservations/branch/:branchId ──────────────────────────────────
 export async function getReservationsByBranch(req, res, next) {
   try {
-    const branchId = parsePositiveInt(req.params.branchId, "branch_id");
+    const branchId = parseUuidOrThrow(req.params.branchId, "branch_id");
 
     // Confirm branch exists
     const branchCheck = await pool.query(
@@ -187,7 +188,7 @@ export async function getReservationsByBranch(req, res, next) {
 // ─── GET /api/reservations/customer/:custId ──────────────────────────────────
 export async function getReservationsByCustomer(req, res, next) {
   try {
-    const custId = parsePositiveInt(req.params.custId, "cust_id");
+    const custId = parseUuidOrThrow(req.params.custId, "cust_id");
 
     // Confirm customer exists
     const custCheck = await pool.query(
@@ -231,7 +232,7 @@ export async function getReservationsByCustomer(req, res, next) {
 // ─── GET /api/reservations/table/:tableId ────────────────────────────────────
 export async function getReservationsByTable(req, res, next) {
   try {
-    const tableId = parsePositiveInt(req.params.tableId, "table_id");
+    const tableId = parseUuidOrThrow(req.params.tableId, "table_id");
 
     // Confirm table exists
     const tableCheck = await pool.query(
@@ -305,9 +306,9 @@ export async function createReservation(req, res, next) {
       );
     }
 
-    const custIdInt = parsePositiveInt(cust_id, "cust_id");
-    const tableIdInt = parsePositiveInt(table_id, "table_id");
-    const branchIdInt = parsePositiveInt(branch_id, "branch_id");
+    const custIdInt = parseUuidOrThrow(cust_id, "cust_id");
+    const tableIdInt = parseUuidOrThrow(table_id, "table_id");
+    const branchIdInt = parseUuidOrThrow(branch_id, "branch_id");
 
     // duration_minutes — optional, default 60, max 480 (8 hours)
     let durationInt = 60;
@@ -476,7 +477,7 @@ export async function createReservation(req, res, next) {
 // ─── PUT /api/reservations/:id ───────────────────────────────────────────────
 export async function updateReservation(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "reserv_id");
+    const id = parseUuidOrThrow(req.params.id, "reserv_id");
 
     const body = sanitizeBody(req.body, [
       "reserv_date",
@@ -544,11 +545,11 @@ export async function updateReservation(req, res, next) {
     let timeStr = null;
     let payDateStr = null;
 
-    if (cust_id !== undefined) custIdInt = parsePositiveInt(cust_id, "cust_id");
+    if (cust_id !== undefined) custIdInt = parseUuidOrThrow(cust_id, "cust_id");
     if (table_id !== undefined)
-      tableIdInt = parsePositiveInt(table_id, "table_id");
+      tableIdInt = parseUuidOrThrow(table_id, "table_id");
     if (branch_id !== undefined)
-      branchIdInt = parsePositiveInt(branch_id, "branch_id");
+      branchIdInt = parseUuidOrThrow(branch_id, "branch_id");
 
     if (duration_minutes !== undefined) {
       durationInt = parsePositiveInt(duration_minutes, "duration_minutes");
@@ -723,7 +724,7 @@ export async function updateReservation(req, res, next) {
 // ─── DELETE /api/reservations/:id ────────────────────────────────────────────
 export async function deleteReservation(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "reserv_id");
+    const id = parseUuidOrThrow(req.params.id, "reserv_id");
 
     const reservation = await pool.query(
       'SELECT reserv_date, reserv_time FROM "RESERVATION" WHERE reserv_id = $1',

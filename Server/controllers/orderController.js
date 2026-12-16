@@ -16,6 +16,7 @@ import {
 import { occupyTable, releaseTableIfNoOpenOrders } from "../utils/tableOccupancy.js";
 
 
+import { isUuid, parseId } from "../utils/ids.js";
 // Unit conversion for recipe ingredients
 function convertRecipeQty(recipeQty, recipeUnit, stockUnit) {
   const rUnit = String(recipeUnit || "").toLowerCase().trim();
@@ -304,9 +305,9 @@ function buildOrderFilters(query, startIndex = 1) {
   if (type && !VALID_TYPES.includes(type)) {
     return { error: `Invalid type filter. Use: ${VALID_TYPES.join(" | ")}` };
   }
-  if (b_id && isNaN(Number(b_id))) return { error: "Invalid b_id format" };
-  if (u_id && isNaN(Number(u_id))) return { error: "Invalid u_id format" };
-  if (table_id && !(Number.isInteger(Number(table_id)) && Number(table_id) > 0)) {
+  if (b_id && !isUuid(b_id)) return { error: "Invalid b_id format" };
+  if (u_id && !isUuid(u_id)) return { error: "Invalid u_id format" };
+  if (table_id && !(isUuid(table_id))) {
     return { error: "Invalid table_id format" };
   }
   if (date && isNaN(Date.parse(date))) return { error: "Invalid date format" };
@@ -328,15 +329,15 @@ function buildOrderFilters(query, startIndex = 1) {
   }
   if (b_id) {
     conditions.push(`o.b_id = $${i++}`);
-    values.push(Number(b_id));
+    values.push(parseId(b_id));
   }
   if (u_id) {
     conditions.push(`o.u_id = $${i++}`);
-    values.push(Number(u_id));
+    values.push(parseId(u_id));
   }
   if (table_id) {
     conditions.push(`o.table_id = $${i++}`);
-    values.push(Number(table_id));
+    values.push(parseId(table_id));
   }
   if (date) {
     conditions.push(`o.or_date = $${i++}`);
@@ -367,8 +368,8 @@ function buildOrderFilters(query, startIndex = 1) {
 // ─────────────────────────────────────────────
 export const getOrdersByBranch = async (req, res) => {
   try {
-    const branchId = parseInt(req.params.branchId, 10);
-    if (isNaN(branchId) || branchId <= 0) {
+    const branchId = parseId(req.params.branchId);
+    if (!branchId) {
       return res.status(400).json({ success: false, error: "Invalid branch ID" });
     }
 
@@ -386,14 +387,14 @@ export const getOrdersByBranch = async (req, res) => {
     const branch = branchRes.rows[0];
 
     if (roleId === ROLES.ADMIN) {
-      if (userComId == null || Number(userComId) !== Number(branch.com_id)) {
+      if (userComId == null || parseId(userComId) !== parseId(branch.com_id)) {
         return res.status(403).json({
           success: false,
           error: "You can only view orders of branches in your company.",
         });
       }
     } else if (roleId !== ROLES.SUPER_ADMIN) {
-      if (userBranchId == null || Number(userBranchId) !== branchId) {
+      if (userBranchId == null || parseId(userBranchId) !== branchId) {
         return res.status(403).json({
           success: false,
           error: "You can only view orders of your assigned branch.",
@@ -437,14 +438,14 @@ export const getOrdersByBranch = async (req, res) => {
 // ─────────────────────────────────────────────
 export const getOrdersByCompany = async (req, res) => {
   try {
-    const companyId = parseInt(req.params.companyId, 10);
-    if (isNaN(companyId) || companyId <= 0) {
+    const companyId = parseId(req.params.companyId);
+    if (!companyId) {
       return res.status(400).json({ success: false, error: "Invalid company ID" });
     }
 
     const roleId = Number(req.user?.role_id);
     if (roleId === ROLES.ADMIN) {
-      if (req.user?.com_id == null || Number(req.user.com_id) !== companyId) {
+      if (req.user?.com_id == null || parseId(req.user.com_id) !== companyId) {
         return res.status(403).json({
           success: false,
           error: "You can only view orders of your own company.",
@@ -493,8 +494,8 @@ export const getOrdersByCompany = async (req, res) => {
 // ─────────────────────────────────────────────
 export const getOrderById = async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id) || id <= 0) {
+    const id = parseId(req.params.id);
+    if (!id) {
       return res
         .status(400)
         .json({ success: false, error: "Invalid order ID" });
@@ -660,8 +661,8 @@ export const createOrder = async (req, res) => {
 export const updateOrder = async (req, res) => {
   const client = await pool.connect();
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id) || id <= 0) {
+    const id = parseId(req.params.id);
+    if (!id) {
       return res.status(400).json({ success: false, error: "Invalid order ID" });
     }
 
@@ -834,8 +835,8 @@ export const updateOrder = async (req, res) => {
 // ─────────────────────────────────────────────
 export const patchOrder = async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id) || id <= 0) {
+    const id = parseId(req.params.id);
+    if (!id) {
       return res
         .status(400)
         .json({ success: false, error: "Invalid order ID" });
@@ -1003,8 +1004,8 @@ export const patchOrder = async (req, res) => {
 // ─────────────────────────────────────────────
 export const updateOrderStatus = async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id) || id <= 0) {
+    const id = parseId(req.params.id);
+    if (!id) {
       return res
         .status(400)
         .json({ success: false, error: "Invalid order ID" });
@@ -1117,8 +1118,8 @@ res.status(200).json({ success: true, data: updatedOrder });
 // ─────────────────────────────────────────────
 export const deleteOrder = async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id) || id <= 0) {
+    const id = parseId(req.params.id);
+    if (!id) {
       return res
         .status(400)
         .json({ success: false, error: "Invalid order ID" });
@@ -1137,7 +1138,7 @@ export const deleteOrder = async (req, res) => {
 
     if (
       req.user?.role_id === ROLES.WAITER &&
-      Number(existing.rows[0].u_id) !== Number(req.user.u_id)
+      parseId(existing.rows[0].u_id) !== parseId(req.user.u_id)
     ) {
       return res.status(403).json({
         success: false,

@@ -94,7 +94,6 @@ function sendAuthResponse(
   res.json({
     ...(includeRefreshToken ? { refreshToken } : {}),
     accessToken,
-    token: accessToken, // backward compatibility with existing frontend code
     tokenType: "Bearer",
     expiresIn: ACCESS_TOKEN_EXPIRE,
     refreshTokenExpiresAt: refreshExpiresAt,

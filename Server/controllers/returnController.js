@@ -2,6 +2,7 @@ import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { emitBranchProductEvent } from "../utils/socket.js";
 
+import { parseUuidOrThrow } from "../utils/ids.js";
 function parsePositiveInt(value, fieldName) {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
@@ -65,7 +66,7 @@ export async function getAllReturns(req, res, next) {
 export async function updateReturn(req, res, next) {
   const client = await pool.connect();
   try {
-    const id = parsePositiveInt(req.params.id, "return_id");
+    const id = parseUuidOrThrow(req.params.id, "return_id");
     const { qty_returned, reason, status } = req.body;
 
     if (status !== undefined && !["pending", "fulfilled"].includes(status)) {
@@ -166,7 +167,7 @@ export async function updateReturn(req, res, next) {
 export async function deleteReturn(req, res, next) {
   const client = await pool.connect();
   try {
-    const id = parsePositiveInt(req.params.id, "return_id");
+    const id = parseUuidOrThrow(req.params.id, "return_id");
 
     const existingRes = await pool.query(`SELECT * FROM "Returns" WHERE return_id = $1`, [id]);
     if (existingRes.rows.length === 0) {
@@ -218,7 +219,7 @@ export async function createReturn(req, res, next) {
   const client = await pool.connect();
   try {
     const { rm_id, pro_id, qty_returned, reason, sup_id } = req.body;
-    const parsedSupId = sup_id ? parsePositiveInt(sup_id, "sup_id") : null;
+    const parsedSupId = sup_id ? parseUuidOrThrow(sup_id, "sup_id") : null;
 
     if (!rm_id && !pro_id) {
       res.status(400);
@@ -239,7 +240,7 @@ export async function createReturn(req, res, next) {
     await client.query("BEGIN");
 
     if (rm_id) {
-      const parsedRmId = parsePositiveInt(rm_id, "rm_id");
+      const parsedRmId = parseUuidOrThrow(rm_id, "rm_id");
       const rmCheck = await client.query(
         `SELECT stock_qty FROM "Raw_Material" WHERE rm_id = $1 AND b_id = $2`,
         [parsedRmId, bId],
@@ -266,7 +267,7 @@ export async function createReturn(req, res, next) {
         [parsedRmId, qty, reason || null, bId, parsedSupId],
       );
     } else {
-      const parsedProId = parsePositiveInt(pro_id, "pro_id");
+      const parsedProId = parseUuidOrThrow(pro_id, "pro_id");
       const bpCheck = await client.query(
         `SELECT "pro_quantity" FROM "Branch_Product" WHERE "pro_id" = $1 AND "B_id" = $2`,
         [parsedProId, bId],

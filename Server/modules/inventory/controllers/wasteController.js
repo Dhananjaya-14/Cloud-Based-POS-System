@@ -1,6 +1,7 @@
 import pool from "../../../config/database.js";
 import { emitBranchProductEvent } from "../../../utils/socket.js";
 
+import { isUuid, parseId } from "../../../utils/ids.js";
 // ─────────────────────────────────────────────
 // HELPERS
 // ─────────────────────────────────────────────
@@ -59,13 +60,13 @@ export const createWaste = async (req, res, next) => {
     }
 
     // ── Type / range checks ──────────────────
-    if (rm_id && !isPositiveInt(rm_id)) {
+    if (rm_id && !isUuid(rm_id)) {
       res.status(400);
-      throw new Error("rm_id must be a positive integer.");
+      throw new Error("rm_id must be a valid UUID.");
     }
-    if (pro_id && !isPositiveInt(pro_id)) {
+    if (pro_id && !isUuid(pro_id)) {
       res.status(400);
-      throw new Error("pro_id must be a positive integer.");
+      throw new Error("pro_id must be a valid UUID.");
     }
     if (!isValidQty(waste_qty)) {
       res.status(400);
@@ -295,7 +296,7 @@ export const getWasteById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid waste id.");
     }
@@ -337,7 +338,7 @@ export const updateWaste = async (req, res, next) => {
     const { id } = req.params;
     const { waste_qty, reason } = req.body;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid waste id.");
     }
@@ -455,7 +456,7 @@ export const deleteWaste = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid waste id.");
     }
@@ -524,7 +525,7 @@ export const deleteWaste = async (req, res, next) => {
     const userBranchId = req.user?.b_id || req.user?.B_id || null;
     if (userBranchId) {
       emitBranchProductEvent(userBranchId, "waste:deleted", {
-        waste_id: Number(id),
+        waste_id: parseId(id),
         actor_id: req.user?.u_id
       });
     }

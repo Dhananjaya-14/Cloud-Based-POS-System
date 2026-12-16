@@ -3,6 +3,7 @@ import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { getIO, SOCKET_EVENTS, getBranchInventoryRoom } from "../utils/socket.js";
 
+import { isUuid, parseId } from "../utils/ids.js";
 function normalizeComId(body) {
   // Support both `com_id` (API-friendly) and `Com_id` (exact DB column).
   return body?.com_id ?? body?.Com_id;
@@ -134,7 +135,7 @@ export async function getProductById(req, res, next) {
   try {
     const { id } = req.params;
     const { role_id, com_id } = req.user;
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid product id");
     }
@@ -232,13 +233,13 @@ export async function createProduct(req, res, next) {
       throw new Error("pro_price must be a non-negative number");
     }
 
-    if (!isPositiveInt(com_id)) {
+    if (!isUuid(com_id)) {
       res.status(400);
-      throw new Error("com_id must be a positive integer");
+      throw new Error("com_id must be a valid UUID");
     }
 
     // cat_id is optional — only insert if provided
-    const resolvedCatId = cat_id != null && isPositiveInt(cat_id) ? Number(cat_id) : null;
+    const resolvedCatId = cat_id != null && isUuid(cat_id) ? parseId(cat_id) : null;
     const finalAddOns = add_ons ? JSON.stringify(add_ons) : '{}';
       const finalStations = stations ? JSON.stringify(stations) : '{"Kitchen": true, "Bar": true}';
       const finalProductType = ['made_to_order', 'pre_made', 'finished'].includes(product_type)
@@ -341,7 +342,7 @@ export async function updateProduct(req, res, next) {
     const { id } = req.params;
     const { pro_name, pro_price, pro_image, cat_id, add_ons, stations } = req.body;
     const com_id = normalizeComId(req.body);
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid product id");
     }
@@ -361,14 +362,14 @@ export async function updateProduct(req, res, next) {
       throw new Error("pro_price must be a non-negative number");
     }
 
-    if (com_id !== undefined && !isPositiveInt(com_id)) {
+    if (com_id !== undefined && !isUuid(com_id)) {
       res.status(400);
-      throw new Error("com_id must be a positive integer");
+      throw new Error("com_id must be a valid UUID");
     }
 
-    if (cat_id !== undefined && cat_id !== null && !isPositiveInt(cat_id)) {
+    if (cat_id !== undefined && cat_id !== null && !isUuid(cat_id)) {
       res.status(400);
-      throw new Error("cat_id must be a positive integer");
+      throw new Error("cat_id must be a valid UUID");
     }
 
     const { role_id, com_id: userComId } = req.user;
@@ -391,7 +392,7 @@ export async function updateProduct(req, res, next) {
     
     const originalComId = existing.rows[0].Com_id;
 
-    const resolvedCatId = cat_id !== undefined ? (cat_id != null && isPositiveInt(cat_id) ? Number(cat_id) : null) : undefined;
+    const resolvedCatId = cat_id !== undefined ? (cat_id != null && isUuid(cat_id) ? parseId(cat_id) : null) : undefined;
     const finalAddOns = add_ons !== undefined ? (add_ons != null ? JSON.stringify(add_ons) : null) : undefined;
     const finalStations = stations !== undefined ? (stations != null ? JSON.stringify(stations) : null) : undefined;
 
@@ -480,7 +481,7 @@ export async function deleteProduct(req, res, next) {
     const { id } = req.params;
     const { branch_id } = req.query;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid product id");
     }
@@ -507,7 +508,7 @@ export async function deleteProduct(req, res, next) {
 
     // Case 1 → Delete from specific branch only
     if (branch_id) {
-      if (!isPositiveInt(branch_id)) {
+      if (!isUuid(branch_id)) {
         res.status(400);
         throw new Error("Invalid branch_id");
       }
@@ -552,7 +553,7 @@ export async function deleteProduct(req, res, next) {
     const io = getIO();
     if (io) {
       io.to(`company_${targetComId}`).emit(SOCKET_EVENTS.PRODUCT_DELETED, {
-        pro_id: Number(id),
+        pro_id: parseId(id),
         pro_name: productName,
         company_id: targetComId,
         timestamp: new Date(),

@@ -1,5 +1,6 @@
 import pool from "../config/database.js";
 
+import { parseUuidOrThrow } from "../utils/ids.js";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const VALID_SHIFTS = ["morning", "afternoon", "evening"];
@@ -78,7 +79,7 @@ export async function getTableAssignments(req, res, next) {
 // ─── GET /api/table-assignments/:id ──────────────────────────────────────────
 export async function getTableAssignmentById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "assign_id");
+    const id = parseUuidOrThrow(req.params.id, "assign_id");
 
     const result = await pool.query(
       `SELECT
@@ -116,7 +117,7 @@ export async function getTableAssignmentById(req, res, next) {
 // ─── GET /api/table-assignments/table/:tableId ───────────────────────────────
 export async function getAssignmentsByTable(req, res, next) {
   try {
-    const tableId = parsePositiveInt(req.params.tableId, "table_id");
+    const tableId = parseUuidOrThrow(req.params.tableId, "table_id");
 
     const tableCheck = await pool.query(
       'SELECT table_id FROM "TABLES" WHERE table_id = $1',
@@ -159,7 +160,7 @@ export async function getAssignmentsByTable(req, res, next) {
 // ─── GET /api/table-assignments/user/:userId ─────────────────────────────────
 export async function getAssignmentsByUser(req, res, next) {
   try {
-    const userId = parsePositiveInt(req.params.userId, "u_id");
+    const userId = parseUuidOrThrow(req.params.userId, "u_id");
 
     const userCheck = await pool.query(
       'SELECT u_id FROM "User" WHERE u_id = $1',
@@ -227,8 +228,8 @@ export async function createTableAssignment(req, res, next) {
       );
     }
 
-    const tableIdInt = parsePositiveInt(table_id, "table_id");
-    const uIdInt = parsePositiveInt(u_id, "u_id");
+    const tableIdInt = parseUuidOrThrow(table_id, "table_id");
+    const uIdInt = parseUuidOrThrow(u_id, "u_id");
     const dateStr = parseDate(assigned_date, "assigned_date");
 
     // Notes length check
@@ -350,7 +351,7 @@ export async function createTableAssignment(req, res, next) {
 // ─── PUT /api/table-assignments/:id ──────────────────────────────────────────
 export async function updateTableAssignment(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "assign_id");
+    const id = parseUuidOrThrow(req.params.id, "assign_id");
 
     const body = sanitizeBody(req.body, [
       "table_id",
@@ -415,8 +416,8 @@ export async function updateTableAssignment(req, res, next) {
     let dateStr = null;
 
     if (table_id !== undefined)
-      tableIdInt = parsePositiveInt(table_id, "table_id");
-    if (u_id !== undefined) uIdInt = parsePositiveInt(u_id, "u_id");
+      tableIdInt = parseUuidOrThrow(table_id, "table_id");
+    if (u_id !== undefined) uIdInt = parseUuidOrThrow(u_id, "u_id");
     if (assigned_date !== undefined)
       dateStr = parseDate(assigned_date, "assigned_date");
 
@@ -547,7 +548,7 @@ export async function updateTableAssignment(req, res, next) {
 // ─── DELETE /api/table-assignments/:id ───────────────────────────────────────
 export async function deleteTableAssignment(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "assign_id");
+    const id = parseUuidOrThrow(req.params.id, "assign_id");
 
     const assignment = await pool.query(
       'SELECT assigned_date, shift FROM "TABLE_ASSIGNMENT" WHERE assign_id = $1',

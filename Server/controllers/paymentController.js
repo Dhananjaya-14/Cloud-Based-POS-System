@@ -4,6 +4,7 @@ import pool from "../config/database.js";
 import { emitSocketEvent, ADMIN_PAYMENT_ROOM, SOCKET_EVENTS } from "../utils/socket.js";
 import { releaseTableIfNoOpenOrders } from "../utils/tableOccupancy.js";
 
+import { parseId } from "../utils/ids.js";
 // ─── DB-Aligned Constants ─────────────────────────────────────────────────────
 // Adjust these to match your Payment table CHECK constraints if you have them
 const PAY_METHODS = ["cash", "card", "mobile_pay", "voucher", "split"];
@@ -30,9 +31,9 @@ const validate = (req, res, next) => {
 const v_pId = param("id")
   .notEmpty()
   .withMessage("Payment ID is required")
-  .isInt({ min: 1 })
-  .withMessage("Payment ID must be a positive integer")
-  .toInt();
+  .isUUID()
+  .withMessage("Payment ID must be a valid UUID")
+  .customSanitizer((v) => String(v).toLowerCase());
 
 // pay_amount_received — cash handed over by the customer (cash payments only).
 // Must cover the total bill (pay_amount). Shared by POST and PUT.
@@ -147,9 +148,9 @@ export const getPaymentsValidation = [
 
   query("or_id")
     .optional()
-    .isInt({ min: 1 })
-    .withMessage("or_id must be a positive integer")
-    .toInt(),
+    .isUUID()
+    .withMessage("or_id must be a valid UUID")
+    .customSanitizer((v) => String(v).toLowerCase()),
 
   // pay_date range filters
   query("date_from")
@@ -347,9 +348,9 @@ export const createPaymentValidation = [
   body("or_id")
     .notEmpty()
     .withMessage("or_id is required")
-    .isInt({ min: 1 })
-    .withMessage("or_id must be a positive integer")
-    .toInt()
+    .isUUID()
+    .withMessage("or_id must be a valid UUID")
+    .customSanitizer((v) => String(v).toLowerCase())
     .custom(async (or_id) => {
       // Verify the order exists and is in a payable state
       const { rows } = await pool.query(
@@ -414,7 +415,7 @@ export async function createPayment(req, res, next) {
       // Other parties may still be seated at this table — only free it when none are open
       if (
         orderRes.rows.length &&
-        (await releaseTableIfNoOpenOrders(client, orderRes.rows[0].table_id, Number(or_id)))
+        (await releaseTableIfNoOpenOrders(client, orderRes.rows[0].table_id, parseId(or_id)))
       ) {
         updatedTableId = orderRes.rows[0].table_id;
         branchId = orderRes.rows[0].b_id;
@@ -514,9 +515,9 @@ export const updatePaymentValidation = [
   body("or_id")
     .notEmpty()
     .withMessage("or_id is required")
-    .isInt({ min: 1 })
-    .withMessage("or_id must be a positive integer")
-    .toInt()
+    .isUUID()
+    .withMessage("or_id must be a valid UUID")
+    .customSanitizer((v) => String(v).toLowerCase())
     .custom(async (or_id) => {
       const { rows } = await pool.query(
         'SELECT or_id FROM "ORDER" WHERE or_id = $1',
@@ -590,7 +591,7 @@ export async function updatePayment(req, res, next) {
       // Other parties may still be seated at this table — only free it when none are open
       if (
         orderRes.rows.length &&
-        (await releaseTableIfNoOpenOrders(pool, orderRes.rows[0].table_id, Number(or_id)))
+        (await releaseTableIfNoOpenOrders(pool, orderRes.rows[0].table_id, parseId(or_id)))
       ) {
         updatedTableId = orderRes.rows[0].table_id;
         branchId = orderRes.rows[0].b_id;
