@@ -1,7 +1,7 @@
 import pool from "../config/database.js";
 
 
-export async function getCashierDashboardStats(req, res) {
+export async function getCashierDashboardStats(req, res, next) {
   try {
     const { b_id } = req.query;
 
@@ -57,10 +57,7 @@ export async function getCashierDashboardStats(req, res) {
   } catch (error) {
     console.error("Dashboard Stats Error:", error);
 
-    res.status(500).json({
-      message: error.message,
-      detail:error
-    });
+    next(error);
   }
 };
 

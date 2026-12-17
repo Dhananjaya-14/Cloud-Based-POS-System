@@ -172,21 +172,21 @@ export async function adjustStockForOrderItem(client, bProduct, quantity, operat
 // ─────────────────────────────────────────────
 // GET /order-items — list all order items
 // ─────────────────────────────────────────────
-export const getAllOrderItems = async (req, res) => {
+export const getAllOrderItems = async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT * FROM public."ORDER_ITEM" ORDER BY "orderItem_id" ASC`,
     );
     res.json({ success: true, count: result.rows.length, data: result.rows });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
 // ─────────────────────────────────────────────
 // GET /order-items/order/:order_id — items for a specific order
 // ─────────────────────────────────────────────
-export const getOrderItemsByOrderId = async (req, res) => {
+export const getOrderItemsByOrderId = async (req, res, next) => {
   try {
     const order_id = parseInt(req.params.order_id, 10);
     if (isNaN(order_id) || order_id <= 0) {
@@ -222,14 +222,14 @@ export const getOrderItemsByOrderId = async (req, res) => {
     res.json({ success: true, count: result.rows.length, data: result.rows });
   } catch (err) {
     console.error("[getOrderItemsByOrderId] error:", err);
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
 // ─────────────────────────────────────────────
 // GET /order-items/:id — single order item
 // ─────────────────────────────────────────────
-export const getOrderItemById = async (req, res) => {
+export const getOrderItemById = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id) || id <= 0) {
@@ -250,14 +250,14 @@ export const getOrderItemById = async (req, res) => {
 
     res.json({ success: true, data: result.rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
 // ─────────────────────────────────────────────
 // POST /order-items — create a new order item
 // ─────────────────────────────────────────────
-export const createOrderItem = async (req, res) => {
+export const createOrderItem = async (req, res, next) => {
   const client = await pool.connect();
   try {
     // unit_price from the client is ignored — the price always comes from Branch_Product
@@ -294,12 +294,12 @@ export const createOrderItem = async (req, res) => {
     // ── FK: order must exist and be editable (row locked until COMMIT) ──
     const order = await lockOrder(client, parsedOrderId);
     if (!order) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(404).json({ success: false, error: "Order not found" });
     }
     const statusError = guardOrderStatus(order.or_status, req.user?.role_id);
     if (statusError) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: statusError });
     }
 
@@ -307,7 +307,7 @@ export const createOrderItem = async (req, res) => {
     const bProduct = await fetchBranchProduct(Bpro_id);
     const productError = checkProductForOrder(bProduct, order);
     if (productError) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(productError.status).json({ success: false, error: productError.error });
     }
 
@@ -344,14 +344,14 @@ export const createOrderItem = async (req, res) => {
       warnings: stockWarnings,
     });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err.code === "23503") {
       return res.status(400).json({
         success: false,
         error: "Foreign key violation — check Bpro_id and order_id",
       });
     }
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   } finally {
     client.release();
   }
@@ -360,7 +360,7 @@ export const createOrderItem = async (req, res) => {
 // ─────────────────────────────────────────────
 // PUT /order-items/:id — full update
 // ─────────────────────────────────────────────
-export const updateOrderItem = async (req, res) => {
+export const updateOrderItem = async (req, res, next) => {
   const client = await pool.connect();
   try {
     const id = parseInt(req.params.id, 10);
@@ -407,7 +407,7 @@ export const updateOrderItem = async (req, res) => {
       [id],
     );
     if (existing.rows.length === 0) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res
         .status(404)
         .json({ success: false, error: "Order item not found" });
@@ -426,13 +426,13 @@ export const updateOrderItem = async (req, res) => {
     // ── FK: order must exist and be editable ──
     const order = locked[parsedOrderId];
     if (!order) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(404).json({ success: false, error: "Order not found" });
     }
     for (const o of Object.values(locked)) {
       const statusError = o && guardOrderStatus(o.or_status, req.user?.role_id);
       if (statusError) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         return res.status(400).json({ success: false, error: statusError });
       }
     }
@@ -441,7 +441,7 @@ export const updateOrderItem = async (req, res) => {
     const bProduct = await fetchBranchProduct(Bpro_id);
     const productError = checkProductForOrder(bProduct, order);
     if (productError) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(productError.status).json({ success: false, error: productError.error });
     }
 
@@ -483,14 +483,14 @@ export const updateOrderItem = async (req, res) => {
 
     res.json({ success: true, data: result.rows[0], order: updatedOrder });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err.code === "23503") {
       return res.status(400).json({
         success: false,
         error: "Foreign key violation — check Bpro_id and order_id",
       });
     }
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   } finally {
     client.release();
   }
@@ -499,7 +499,7 @@ export const updateOrderItem = async (req, res) => {
 // ─────────────────────────────────────────────
 // DELETE /order-items/:id — delete an order item
 // ─────────────────────────────────────────────
-export const deleteOrderItem = async (req, res) => {
+export const deleteOrderItem = async (req, res, next) => {
   const client = await pool.connect();
   try {
     const id = parseInt(req.params.id, 10);
@@ -517,7 +517,7 @@ export const deleteOrderItem = async (req, res) => {
       [id],
     );
     if (existing.rows.length === 0) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res
         .status(404)
         .json({ success: false, error: "Order item not found" });
@@ -534,7 +534,7 @@ export const deleteOrderItem = async (req, res) => {
     // ── Block deletion if the parent order is terminal ──
     const statusError = order && guardOrderStatus(order.or_status, req.user?.role_id);
     if (statusError) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: statusError });
     }
 
@@ -558,8 +558,8 @@ export const deleteOrderItem = async (req, res) => {
       order: updatedOrder,
     });
   } catch (err) {
-    await client.query("ROLLBACK");
-    res.status(500).json({ success: false, error: err.message });
+    await client.query("ROLLBACK").catch(() => {});
+    next(err);
   } finally {
     client.release();
   }

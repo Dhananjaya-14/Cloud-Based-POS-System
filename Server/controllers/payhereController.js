@@ -68,12 +68,8 @@ export async function initiatePayHerePayment(req, res, next) {
     const clientUrl      = process.env.CLIENT_URL?.trim() || "http://localhost:5173";
 
     if (!merchantId || !merchantSecret || !notifyBase) {
-      return res.status(500).json({
-        success: false,
-        message:
-          "PayHere is not configured. Set PAYHERE_MERCHANT_ID, " +
-          "PAYHERE_MERCHANT_SECRET and PAYHERE_NOTIFY_BASE_URL in .env",
-      });
+      console.error("[PayHere] Set PAYHERE_MERCHANT_ID, PAYHERE_MERCHANT_SECRET and PAYHERE_NOTIFY_BASE_URL in .env");
+      return res.status(500).json({ success: false, message: "Online payment is not available right now." });
     }
 
     const formattedAmount = parseFloat(amount).toFixed(2);
@@ -269,7 +265,7 @@ export async function payhereNotify(req, res) {
           console.error("[PayHere] Socket emit error:", socketErr.message);
         }
       } catch (dbErr) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         console.error("[PayHere] DB error in notify:", dbErr.message);
       } finally {
         client.release();

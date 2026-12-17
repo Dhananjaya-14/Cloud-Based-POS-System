@@ -89,7 +89,6 @@ const handleDbError = (err, res, next) => {
     return res.status(422).json({
       success: false,
       message: "The referenced order (or_id) does not exist.",
-      detail: err.detail,
     });
   }
   if (err.code === "23514") {
@@ -104,7 +103,6 @@ const handleDbError = (err, res, next) => {
       success: false,
       message:
         "A database constraint was violated. Check pay_method or pay_status.",
-      detail: err.detail,
     });
   }
   if (err.code === "23505") {
@@ -112,7 +110,6 @@ const handleDbError = (err, res, next) => {
     return res.status(409).json({
       success: false,
       message: "A payment record with this data already exists.",
-      detail: err.detail,
     });
   }
   next(err);
