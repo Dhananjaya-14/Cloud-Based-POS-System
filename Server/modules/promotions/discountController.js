@@ -1,5 +1,6 @@
 import pool from "../../config/database.js";
 
+import { isUuid, parseId } from "../../utils/ids.js";
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
@@ -58,10 +59,10 @@ function validateDiscountBody(body, isUpdate = false) {
     )
       errors.push("discount_amount must be a non-negative number.");
 
-    if (Bpro_id === undefined || Bpro_id === null || isNaN(Bpro_id))
+    if (!isUuid(Bpro_id))
       errors.push("Bpro_id (Branch Product ID) is required.");
 
-    if (b_id === undefined || b_id === null || isNaN(b_id))
+    if (!isUuid(b_id))
       errors.push("b_id (Branch ID) is required.");
   }
 
@@ -195,7 +196,7 @@ function calculateDiscountAmount(discount, orderAmount) {
 // ─────────────────────────────────────────────
 
 // GET /api/discounts
-export const getDiscounts = async (req, res) => {
+export const getDiscounts = async (req, res, next) => {
   try {
     const { type, active, branch_id, company_id } = req.query;
 
@@ -224,16 +225,16 @@ export const getDiscounts = async (req, res) => {
     const { rows } = await pool.query(query, params);
     res.json({ success: true, count: rows.length, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // GET /api/discounts/:id
-export const getDiscountById = async (req, res) => {
+export const getDiscountById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -250,12 +251,12 @@ export const getDiscountById = async (req, res) => {
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts
-export const createDiscount = async (req, res) => {
+export const createDiscount = async (req, res, next) => {
   try {
     const errors = validateDiscountBody(req.body, false);
     if (errors.length) return res.status(422).json({ success: false, errors });
@@ -338,16 +339,16 @@ export const createDiscount = async (req, res) => {
       return res
         .status(409)
         .json({ success: false, message: "Coupon code already exists." });
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // PUT /api/discounts/:id  — full replacement (all fields required)
-export const updateDiscount = async (req, res) => {
+export const updateDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -457,16 +458,16 @@ export const updateDiscount = async (req, res) => {
       return res
         .status(409)
         .json({ success: false, message: "Coupon code already exists." });
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // PATCH /api/discounts/:id  — partial update (only provided fields change)
-export const patchDiscount = async (req, res) => {
+export const patchDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -541,16 +542,16 @@ export const patchDiscount = async (req, res) => {
       return res
         .status(409)
         .json({ success: false, message: "Coupon code already exists." });
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // DELETE /api/discounts/:id
-export const deleteDiscount = async (req, res) => {
+export const deleteDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -567,16 +568,16 @@ export const deleteDiscount = async (req, res) => {
 
     res.json({ success: true, message: "Discount deleted successfully." });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // PATCH /api/discounts/:id/toggle
-export const toggleDiscount = async (req, res) => {
+export const toggleDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (isNaN(id))
+    if (!isUuid(id))
       return res
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
@@ -596,12 +597,12 @@ export const toggleDiscount = async (req, res) => {
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts/apply
-export const applyDiscount = async (req, res) => {
+export const applyDiscount = async (req, res, next) => {
   try {
     const {
       coupon_code,
@@ -637,7 +638,7 @@ export const applyDiscount = async (req, res) => {
 
     const discount = rows[0];
 
-    if (discount.b_id && branch_id && discount.b_id !== parseInt(branch_id))
+    if (discount.b_id && branch_id && discount.b_id !== parseId(branch_id))
       return res.status(403).json({
         success: false,
         message: "Discount not valid for this branch.",
@@ -646,7 +647,7 @@ export const applyDiscount = async (req, res) => {
     if (
       discount.cust_id &&
       customer_id &&
-      discount.cust_id !== parseInt(customer_id)
+      discount.cust_id !== parseId(customer_id)
     )
       return res.status(403).json({
         success: false,
@@ -693,19 +694,19 @@ export const applyDiscount = async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts/:id/redeem
-export const redeemDiscount = async (req, res) => {
+export const redeemDiscount = async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { id } = req.params;
     const { or_id, discount_amount } = req.body;
 
     const errors = [];
-    if (isNaN(id)) errors.push("Invalid discount ID.");
+    if (!isUuid(id)) errors.push("Invalid discount ID.");
     if (!or_id) errors.push("or_id (order ID) is required.");
     if (
       discount_amount === undefined ||
@@ -730,7 +731,7 @@ export const redeemDiscount = async (req, res) => {
     );
 
     if (!rows.length) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({
         success: false,
         message:
@@ -745,15 +746,15 @@ export const redeemDiscount = async (req, res) => {
       data: rows[0],
     });
   } catch (err) {
-    await client.query("ROLLBACK");
-    res.status(500).json({ success: false, message: err.message });
+    await client.query("ROLLBACK").catch(() => {});
+    next(err);
   } finally {
     client.release();
   }
 };
 
 // GET /api/discounts/validate/:coupon_code
-export const validateCoupon = async (req, res) => {
+export const validateCoupon = async (req, res, next) => {
   try {
     const { coupon_code } = req.params;
     const { order_amount = 0, branch_id } = req.query;
@@ -775,7 +776,7 @@ export const validateCoupon = async (req, res) => {
 
     const discount = rows[0];
 
-    if (discount.b_id && branch_id && discount.b_id !== parseInt(branch_id))
+    if (discount.b_id && branch_id && discount.b_id !== parseId(branch_id))
       return res.status(403).json({
         success: false,
         valid: false,
@@ -809,12 +810,12 @@ export const validateCoupon = async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // GET /api/discounts/active/today
-export const getActiveDiscountsToday = async (req, res) => {
+export const getActiveDiscountsToday = async (req, res, next) => {
   try {
     const { branch_id, company_id } = req.query;
     const now = new Date();
@@ -857,12 +858,12 @@ export const getActiveDiscountsToday = async (req, res) => {
     const { rows } = await pool.query(query, params);
     res.json({ success: true, count: rows.length, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts/combo/check
-export const checkComboDiscount = async (req, res) => {
+export const checkComboDiscount = async (req, res, next) => {
   try {
     const { branch_product_ids = [], branch_id, order_amount = 0 } = req.body;
 
@@ -876,7 +877,7 @@ export const checkComboDiscount = async (req, res) => {
       `SELECT * FROM discount
        WHERE discount_type = 'combo'
          AND is_active = true
-         AND "Bpro_id" = ANY($1::int[])
+         AND "Bpro_id" = ANY($1::uuid[])
          AND (b_id = $2 OR b_id IS NULL)`,
       [branch_product_ids, branch_id ?? null],
     );
@@ -888,12 +889,12 @@ export const checkComboDiscount = async (req, res) => {
 
     res.json({ success: true, count: eligible.length, data: eligible });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // GET /api/discounts/stats/summary
-export const getDiscountStats = async (req, res) => {
+export const getDiscountStats = async (req, res, next) => {
   try {
     const { branch_id, company_id } = req.query;
     let where = "WHERE 1=1";
@@ -921,6 +922,6 @@ export const getDiscountStats = async (req, res) => {
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };

@@ -1,5 +1,6 @@
 import pool from "../config/database.js";
 import { BRANCH_SOCKET_ROOM, SOCKET_EVENTS, emitSocketEvent } from "../utils/socket.js";
+import { parseId } from "../utils/ids.js";
 
 // ─────────────────────────────────────────────
 // ENSURE TABLE EXISTS IN DB
@@ -7,13 +8,13 @@ import { BRANCH_SOCKET_ROOM, SOCKET_EVENTS, emitSocketEvent } from "../utils/soc
 export async function ensureActivityLogTable() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS public.activity_log (
-      log_id        BIGSERIAL    PRIMARY KEY,
-      u_id          INTEGER      REFERENCES "User"(u_id) ON DELETE SET NULL,
-      com_id        INTEGER,
-      b_id          INTEGER,
+      log_id        UUID         PRIMARY KEY DEFAULT uuidv7(),
+      u_id          UUID         REFERENCES "User"(u_id) ON DELETE SET NULL,
+      com_id        UUID,
+      b_id          UUID,
       action_type   VARCHAR(50)  NOT NULL,
       module_name   VARCHAR(100) NOT NULL,
-      record_id     INTEGER,
+      record_id     UUID,
       description   TEXT,
       ip_address    VARCHAR(60),
       created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
@@ -84,11 +85,9 @@ function parseJsonBody(value) {
   }
 }
 
-function toPositiveInteger(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) return null;
-  return parsed;
+// Record IDs are UUIDs; returns a normalised UUID or null.
+function toRecordId(value) {
+  return parseId(value);
 }
 
 const RECORD_ID_KEYS = [
@@ -132,14 +131,14 @@ function findRecordIdInValue(value, depth = 0) {
 
   for (const key of RECORD_ID_KEYS) {
     if (Object.prototype.hasOwnProperty.call(value, key)) {
-      const parsed = toPositiveInteger(value[key]);
+      const parsed = toRecordId(value[key]);
       if (parsed !== null) return parsed;
     }
   }
 
   for (const [key, nestedValue] of Object.entries(value)) {
     if (!/^(?:[a-z]+_)?id$/i.test(key) && !/_id$/i.test(key)) continue;
-    const parsed = toPositiveInteger(nestedValue);
+    const parsed = toRecordId(nestedValue);
     if (parsed !== null) return parsed;
   }
 
@@ -275,9 +274,9 @@ function getPrimaryUserContext(req, responseBody) {
   const source = req.user || responseUser || responseBody || {};
 
   return {
-    u_id:   toPositiveInteger(source.u_id   ?? source.uId   ?? null),
-    com_id: toPositiveInteger(source.com_id ?? source.comId ?? null),
-    b_id:   toPositiveInteger(source.b_id   ?? source.B_id  ?? source.bId ?? null),
+    u_id:   toRecordId(source.u_id   ?? source.uId   ?? null),
+    com_id: toRecordId(source.com_id ?? source.comId ?? null),
+    b_id:   toRecordId(source.b_id   ?? source.B_id  ?? source.bId ?? null),
   };
 }
 
@@ -297,7 +296,7 @@ function getRouteRecordId(req, responseBody) {
   }
 
   const lastSegment = extractLastPathSegment(req.originalUrl);
-  return toPositiveInteger(lastSegment);
+  return toRecordId(lastSegment);
 }
 
 function buildDescription({ actionType, moduleName, affectedName, req, responseBody, statusCode }) {

@@ -1,5 +1,6 @@
 import pool from "../config/database.js";
 
+import { isUuid, parseId } from "../utils/ids.js";
 // Shared validator
 function validateTerminalFields({ Ter_name, B_id }, isCreate = false) {
   const errors = [];
@@ -19,9 +20,9 @@ function validateTerminalFields({ Ter_name, B_id }, isCreate = false) {
   }
 
   if (B_id !== undefined) {
-    const parsed = Number(B_id);
-    if (!Number.isInteger(parsed) || parsed <= 0)
-      errors.push("B_id must be a positive integer");
+    const parsed = parseId(B_id);
+    if (!parsed)
+      errors.push("B_id must be a valid UUID");
   }
 
   return errors;
@@ -47,7 +48,7 @@ export async function getTerminalById(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       return next(new Error("Invalid terminal ID"));
     }
@@ -76,7 +77,7 @@ export async function getTerminalsByBranch(req, res, next) {
   try {
     const { branchId } = req.params;
 
-    if (isNaN(Number(branchId))) {
+    if (!isUuid(branchId)) {
       res.status(400);
       return next(new Error("Invalid branch ID"));
     }
@@ -170,7 +171,7 @@ export async function updateTerminal(req, res, next) {
     const { id } = req.params;
     const { Ter_name, B_id } = req.body;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       return next(new Error("Invalid terminal ID"));
     }
@@ -258,7 +259,7 @@ export async function deleteTerminal(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       return next(new Error("Invalid terminal ID"));
     }

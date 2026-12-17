@@ -2,6 +2,7 @@ import pool from "../config/database.js";
 import { emitSocketEvent, SOCKET_EVENTS } from "../utils/socket.js";
 import { findOpenOrderOnTable } from "../utils/tableOccupancy.js";
 
+import { parseId, parseUuidOrThrow } from "../utils/ids.js";
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 const VALID_STATUSES = ["available", "occupied", "reserved"];
@@ -46,7 +47,7 @@ export async function getTables(req, res, next) {
 // ─── GET /api/tables/:id ────────────────────────────────────────────────────
 export async function getTableById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "table_id");
+    const id = parseUuidOrThrow(req.params.id, "table_id");
 
     const result = await pool.query(
       `SELECT t.table_id, t.table_number, t.table_capacity, t.table_status, t.area,
@@ -71,7 +72,7 @@ export async function getTableById(req, res, next) {
 // ─── GET /api/tables/branch/:branchId ───────────────────────────────────────
 export async function getTablesByBranch(req, res, next) {
   try {
-    const branchId = parsePositiveInt(req.params.branchId, "branch_id");
+    const branchId = parseUuidOrThrow(req.params.branchId, "branch_id");
 
     // Confirm branch exists
     const branchCheck = await pool.query(
@@ -132,7 +133,7 @@ export async function createTable(req, res, next) {
       return next(new Error("table_capacity cannot exceed 50"));
     }
 
-    const branchIdInt = parsePositiveInt(branch_id, "branch_id");
+    const branchIdInt = parseUuidOrThrow(branch_id, "branch_id");
 
     const status = table_status || "available";
     if (!VALID_STATUSES.includes(status)) {
@@ -190,7 +191,7 @@ export async function createTable(req, res, next) {
 // ─── PUT /api/tables/:id ────────────────────────────────────────────────────
 export async function updateTable(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "table_id");
+    const id = parseUuidOrThrow(req.params.id, "table_id");
 
     const body = sanitizeBody(req.body, [
       "table_number",
@@ -237,7 +238,7 @@ export async function updateTable(req, res, next) {
     // Branch validation
     let branchIdInt = null;
     if (branch_id !== undefined) {
-      branchIdInt = parsePositiveInt(branch_id, "branch_id");
+      branchIdInt = parseUuidOrThrow(branch_id, "branch_id");
       const branchCheck = await pool.query(
         'SELECT "B_id" FROM "Branch" WHERE "B_id" = $1',
         [branchIdInt],
@@ -316,7 +317,7 @@ export async function updateTable(req, res, next) {
 // ─── PATCH /api/tables/:id/status ───────────────────────────────────────────
 export async function updateTableStatus(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "table_id");
+    const id = parseUuidOrThrow(req.params.id, "table_id");
     const { table_status } = req.body;
 
     if (!table_status) {
@@ -370,7 +371,7 @@ export async function updateTableStatus(req, res, next) {
 // Waiter (or above) releases a table back to "available" once guests leave.
 export async function releaseTable(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "table_id");
+    const id = parseUuidOrThrow(req.params.id, "table_id");
 
     const tableRes = await pool.query(
       `SELECT table_id, table_status, branch_id FROM "TABLES" WHERE table_id = $1`,
@@ -383,7 +384,7 @@ export async function releaseTable(req, res, next) {
     const table = tableRes.rows[0];
 
     // Branch-scoped users can only release tables in their own branch
-    if (req.user?.b_id != null && Number(req.user.b_id) !== Number(table.branch_id)) {
+    if (req.user?.b_id != null && parseId(req.user.b_id) !== parseId(table.branch_id)) {
       res.status(403);
       return next(new Error("You can only release tables in your own branch"));
     }
@@ -423,7 +424,7 @@ export async function releaseTable(req, res, next) {
 // ─── DELETE /api/tables/:id ─────────────────────────────────────────────────
 export async function deleteTable(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "table_id");
+    const id = parseUuidOrThrow(req.params.id, "table_id");
 
     // Proactive check: block delete if upcoming reservations exist
     const activeReservation = await pool.query(

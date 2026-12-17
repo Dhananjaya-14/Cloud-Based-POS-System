@@ -1,6 +1,7 @@
 import pool from "../config/database.js";
 import { getIO, SOCKET_EVENTS, emitCompanyEvent } from "../utils/socket.js";
 
+import { parseId } from "../utils/ids.js";
 // Trim and cap name length to match typical DB column constraints
 function sanitizeName(value) {
   if (typeof value !== "string") return null;
@@ -76,7 +77,7 @@ export async function getCompanyById(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (req.user.role_id !== 6 && parseInt(req.user.com_id) !== parseInt(id)) {
+    if (req.user.role_id !== 6 && parseId(req.user.com_id) !== parseId(id)) {
       res.status(403);
       throw new Error("You can only view your own company");
     }
@@ -271,7 +272,7 @@ export async function deleteCompany(req, res, next) {
       const io = getIO();
       if (io) {
         const deletedData = {
-          com_id: parseInt(id),
+          com_id: parseId(id),
           com_name: companyToDelete.rows[0].com_name
         };
         
@@ -280,7 +281,7 @@ export async function deleteCompany(req, res, next) {
         console.log(`Company deleted event emitted for: ${deletedData.com_name}`);
         
         // Also emit to the company's specific room (if any branch admins are listening)
-        emitCompanyEvent(SOCKET_EVENTS.COMPANY_DELETED, deletedData, parseInt(id));
+        emitCompanyEvent(SOCKET_EVENTS.COMPANY_DELETED, deletedData, parseId(id));
       }
     } catch (socketError) {
       console.error("Error emitting socket event:", socketError);
@@ -307,7 +308,7 @@ export async function updateCompanySettings(req, res, next) {
     const { com_name, location, phone, bill_greeting, bill_logo } = req.body;
     
     // Ensure the user is updating their own company if they are not super admin
-    if (req.user.role_id !== 6 && parseInt(req.user.com_id) !== parseInt(id)) {
+    if (req.user.role_id !== 6 && parseId(req.user.com_id) !== parseId(id)) {
       res.status(403);
       throw new Error("You can only update your own company settings");
     }

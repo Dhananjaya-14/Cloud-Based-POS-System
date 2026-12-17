@@ -2,6 +2,7 @@ import pool from "../../../config/database.js";
 import { ROLES } from "../../../middleware/authMiddleware.js";
 import { getIO } from "../../../utils/socket.js";
 
+import { isUuid, parseId } from "../../../utils/ids.js";
 const VALID_UNITS = ["kg", "g", "l", "ml", "pcs", "units", "box", "pack"];
 
 // ─────────────────────────────────────────────
@@ -84,7 +85,7 @@ export async function getRecipeById(req, res, next) {
     const { id } = req.params;
     const { role_id, com_id } = req.user;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid recipe id.");
     }
@@ -129,9 +130,9 @@ export async function getRecipesByProduct(req, res, next) {
   try {
     const { pro_id } = req.params;
     const { role_id, com_id, b_id: userBid } = req.user;
-    const b_id = req.query.b_id ? Number(req.query.b_id) : (userBid ?? null);
+    const b_id = req.query.b_id ? parseId(req.query.b_id) : (userBid ?? null);
 
-    if (!isPositiveInt(pro_id)) {
+    if (!isUuid(pro_id)) {
       res.status(400);
       throw new Error("Invalid pro_id.");
     }
@@ -175,7 +176,7 @@ export async function getRecipesByProduct(req, res, next) {
     );
 
     res.json({
-      pro_id: parseInt(pro_id),
+      pro_id: parseId(pro_id),
       pro_name: productCheck.rows[0].pro_name,
       ingredients: result.rows.map(toResponseRow),
     });
@@ -218,13 +219,13 @@ export async function createRecipe(req, res, next) {
         "quantity_req must be a positive number no greater than 99999.999.",
       );
     }
-    if (!isPositiveInt(pro_id)) {
+    if (!isUuid(pro_id)) {
       res.status(400);
-      throw new Error("pro_id must be a positive integer.");
+      throw new Error("pro_id must be a valid UUID.");
     }
-    if (!isPositiveInt(rawmaterial_id)) {
+    if (!isUuid(rawmaterial_id)) {
       res.status(400);
-      throw new Error("rawmaterial_id must be a positive integer.");
+      throw new Error("rawmaterial_id must be a valid UUID.");
     }
 
     // ── Business rule: product must exist and belong to the user's company ────
@@ -293,7 +294,7 @@ export async function createRecipe(req, res, next) {
       if (io && req.user.com_id) {
         const companyRoom = `company_${req.user.com_id}`;
         io.to(companyRoom).emit("recipe:created", {
-          pro_id: parseInt(pro_id),
+          pro_id: parseId(pro_id),
           ingredient: newRecipe
         });
         console.log(`Emitted recipe:created to room ${companyRoom} for product ${pro_id}`);
@@ -347,13 +348,13 @@ export async function createRecipeBulk(req, res, next) {
       res.status(400);
       throw new Error("ingredients must be a non-empty array.");
     }
-    if (!isPositiveInt(pro_id)) {
+    if (!isUuid(pro_id)) {
       res.status(400);
-      throw new Error("pro_id must be a positive integer.");
+      throw new Error("pro_id must be a valid UUID.");
     }
-    if (!isPositiveInt(b_id)) {
+    if (!isUuid(b_id)) {
       res.status(400);
-      throw new Error("b_id must be a positive integer.");
+      throw new Error("b_id must be a valid UUID.");
     }
 
     // ── Cap ingredient list — realistic kitchen recipe ──
@@ -375,9 +376,9 @@ export async function createRecipeBulk(req, res, next) {
         res.status(400);
         throw new Error(`${pos}: quantity_req is required.`);
       }
-      if (!isPositiveInt(item.rawmaterial_id)) {
+      if (!isUuid(item.rawmaterial_id)) {
         res.status(400);
-        throw new Error(`${pos}: rawmaterial_id must be a positive integer.`);
+        throw new Error(`${pos}: rawmaterial_id must be a valid UUID.`);
       }
       if (!isValidQuantity(item.quantity_req)) {
         res.status(400);
@@ -481,7 +482,7 @@ export async function createRecipeBulk(req, res, next) {
       if (io && req.user.com_id) {
         const companyRoom = `company_${req.user.com_id}`;
         io.to(companyRoom).emit("recipe:bulk_created", {
-          pro_id: parseInt(pro_id),
+          pro_id: parseId(pro_id),
           pro_name: productCheck.rows[0].pro_name,
           ingredients: inserted
         });
@@ -492,12 +493,12 @@ export async function createRecipeBulk(req, res, next) {
     }
 
     res.status(201).json({
-      pro_id: parseInt(pro_id),
+      pro_id: parseId(pro_id),
       pro_name: productCheck.rows[0].pro_name,
       ingredients: inserted,
     });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err?.code === "23503") {
       res.status(400);
       return next(
@@ -528,7 +529,7 @@ export async function updateRecipe(req, res, next) {
     const { id } = req.params;
     const { role_id, com_id } = req.user;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid recipe id.");
     }
@@ -559,13 +560,13 @@ export async function updateRecipe(req, res, next) {
       res.status(400);
       throw new Error(`Unit "${unit}" is not valid. Allowed: ${VALID_UNITS.join(", ")}`);
     }
-    if (pro_id !== undefined && !isPositiveInt(pro_id)) {
+    if (pro_id !== undefined && !isUuid(pro_id)) {
       res.status(400);
-      throw new Error("pro_id must be a positive integer.");
+      throw new Error("pro_id must be a valid UUID.");
     }
-    if (rawmaterial_id !== undefined && !isPositiveInt(rawmaterial_id)) {
+    if (rawmaterial_id !== undefined && !isUuid(rawmaterial_id)) {
       res.status(400);
-      throw new Error("rawmaterial_id must be a positive integer.");
+      throw new Error("rawmaterial_id must be a valid UUID.");
     }
 
     // ── Record must exist and belong to user's company ────────────────────
@@ -721,7 +722,7 @@ export async function deleteRecipe(req, res, next) {
     const { id } = req.params;
     const { role_id, com_id } = req.user;
 
-    if (!isPositiveInt(id)) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid recipe id.");
     }
@@ -758,7 +759,7 @@ export async function deleteRecipe(req, res, next) {
         const companyRoom = `company_${recipeInfo.Com_id}`;
         io.to(companyRoom).emit("recipe:deleted", {
           pro_id: recipeInfo.pro_id,
-          recipe_id: parseInt(id)
+          recipe_id: parseId(id)
         });
         console.log(`Emitted recipe:deleted to room ${companyRoom} for recipe ${id}`);
       }
@@ -789,9 +790,9 @@ export async function deleteRecipeByProduct(req, res, next) {
     const { pro_id } = req.params;
     const { role_id, com_id, b_id: userBid } = req.user;
     // b_id can be passed as a query param (for super admin) or taken from the JWT
-    const b_id = req.query.b_id ? Number(req.query.b_id) : (userBid ?? null);
+    const b_id = req.query.b_id ? parseId(req.query.b_id) : (userBid ?? null);
 
-    if (!isPositiveInt(pro_id)) {
+    if (!isUuid(pro_id)) {
       res.status(400);
       throw new Error("Invalid pro_id.");
     }
@@ -827,7 +828,7 @@ export async function deleteRecipeByProduct(req, res, next) {
       if (io && productCheck.rows[0].Com_id) {
         const companyRoom = `company_${productCheck.rows[0].Com_id}`;
         io.to(companyRoom).emit("recipe:product_cleared", {
-          pro_id: parseInt(pro_id),
+          pro_id: parseId(pro_id),
           deleted_count: result.rows.length
         });
         console.log(`Emitted recipe:product_cleared to room ${companyRoom} for product ${pro_id}`);

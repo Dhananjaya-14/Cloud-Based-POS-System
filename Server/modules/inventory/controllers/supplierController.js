@@ -2,6 +2,7 @@ import pool from "../../../config/database.js";
 import { ROLES } from "../../../middleware/authMiddleware.js";
 import { getIO } from "../../../utils/socket.js";
 
+import { isUuid, parseId, parseUuidOrThrow } from "../../../utils/ids.js";
 function parsePositiveInt(value, fieldName) {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
@@ -57,12 +58,12 @@ function validateSupplierName(sup_name) {
 export async function getSuppliers(req, res, next) {
   try {
     const roleId = Number(req.user?.role_id);
-    const comId = req.user?.com_id != null ? Number(req.user.com_id) : null;
-    const userBid = req.user?.b_id != null ? Number(req.user.b_id) : null;
+    const comId = req.user?.com_id != null ? parseId(req.user.com_id) : null;
+    const userBid = req.user?.b_id != null ? parseId(req.user.b_id) : null;
     const rawBid = req.query.b_id ?? req.query.B_id;
     const filterBid =
-      rawBid !== undefined && rawBid !== null && rawBid !== "" && !isNaN(Number(rawBid)) && Number(rawBid) > 0
-        ? Number(rawBid)
+      isUuid(rawBid)
+        ? parseId(rawBid)
         : null;
     const showInactive = req.query.status === "inactive";
 
@@ -71,7 +72,7 @@ export async function getSuppliers(req, res, next) {
     if (roleId === ROLES.SUPER_ADMIN) {
       if (filterBid) {
         query = `SELECT DISTINCT s.sup_id, s.sup_name, s.sup_email, s.sup_contact, s.sup_address, s.is_active, s."Com_id",
-                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::integer[]) AS branches
+                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::uuid[]) AS branches
                  FROM "SUPPLIER" s
                  JOIN "Branch_Supplier" bs ON bs.sup_id = s.sup_id
                  WHERE bs.b_id = $1 ${showInactive ? "AND s.is_active = FALSE" : "AND s.is_active = TRUE"}
@@ -79,7 +80,7 @@ export async function getSuppliers(req, res, next) {
         params = [filterBid];
       } else {
         query = `SELECT DISTINCT s.sup_id, s.sup_name, s.sup_email, s.sup_contact, s.sup_address, s.is_active, s."Com_id",
-                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::integer[]) AS branches
+                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::uuid[]) AS branches
                  FROM "SUPPLIER" s
                  WHERE ${showInactive ? "s.is_active = FALSE" : "s.is_active = TRUE"}
                  ORDER BY s.sup_name ASC`;
@@ -88,7 +89,7 @@ export async function getSuppliers(req, res, next) {
     } else if (roleId === ROLES.BRANCH_ADMIN) {
       // Branch admin: only active suppliers for their branch
       query = `SELECT DISTINCT s.sup_id, s.sup_name, s.sup_email, s.sup_contact, s.sup_address, s.is_active, s."Com_id",
-                      COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::integer[]) AS branches
+                      COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::uuid[]) AS branches
                FROM "SUPPLIER" s
                JOIN "Branch_Supplier" bs ON bs.sup_id = s.sup_id
                WHERE bs.b_id = $1 AND (s."Com_id" = $2 OR $2 IS NULL) AND s.is_active = TRUE
@@ -97,7 +98,7 @@ export async function getSuppliers(req, res, next) {
     } else {
       if (filterBid) {
         query = `SELECT DISTINCT s.sup_id, s.sup_name, s.sup_email, s.sup_contact, s.sup_address, s.is_active, s."Com_id",
-                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::integer[]) AS branches
+                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::uuid[]) AS branches
                  FROM "SUPPLIER" s
                  JOIN "Branch_Supplier" bs ON bs.sup_id = s.sup_id
                  WHERE bs.b_id = $1 AND (s."Com_id" = $2 OR $2 IS NULL)
@@ -106,7 +107,7 @@ export async function getSuppliers(req, res, next) {
         params = [filterBid, comId];
       } else {
         query = `SELECT DISTINCT s.sup_id, s.sup_name, s.sup_email, s.sup_contact, s.sup_address, s.is_active, s."Com_id",
-                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::integer[]) AS branches
+                        COALESCE((SELECT array_agg(bs2.b_id) FROM "Branch_Supplier" bs2 WHERE bs2.sup_id = s.sup_id), ARRAY[]::uuid[]) AS branches
                  FROM "SUPPLIER" s
                  WHERE (s."Com_id" = $1 OR $1 IS NULL)
                    AND ${showInactive ? "s.is_active = FALSE" : "s.is_active = TRUE"}
@@ -124,7 +125,7 @@ export async function getSuppliers(req, res, next) {
 
 export async function getSupplierById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "sup_id");
+    const id = parseUuidOrThrow(req.params.id, "sup_id");
     const { role_id, com_id } = req.user;
 
     let query = `SELECT sup_id, sup_name, sup_email, sup_contact, sup_address
@@ -164,9 +165,9 @@ export async function createSupplier(req, res, next) {
     ]);
 
     const { sup_name, sup_email, sup_contact, sup_address } = body;
-    let b_id = body.b_id ? Number(body.b_id) : null;
+    let b_id = body.b_id ? parseId(body.b_id) : null;
     if (req.user.role_id === ROLES.BRANCH_ADMIN) {
-      b_id = Number(req.user.b_id);
+      b_id = parseId(req.user.b_id);
     }
 
     if (!sup_name || !sup_email || !sup_contact) {
@@ -295,7 +296,7 @@ export async function createSupplier(req, res, next) {
 
     res.status(201).json({ ...newSupplier, b_id, branches: [b_id] });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();
@@ -310,8 +311,8 @@ export async function assignSupplierToBranch(req, res, next) {
       throw new Error("Branch Admins cannot assign suppliers.");
     }
 
-    const sup_id = parsePositiveInt(req.params.id, "sup_id");
-    const b_id = req.body.b_id ? Number(req.body.b_id) : null;
+    const sup_id = parseUuidOrThrow(req.params.id, "sup_id");
+    const b_id = req.body.b_id ? parseId(req.body.b_id) : null;
 
     if (!b_id) {
       res.status(400);
@@ -350,8 +351,8 @@ export async function removeSupplierFromBranch(req, res, next) {
       throw new Error("Branch Admins cannot remove suppliers.");
     }
 
-    const sup_id = parsePositiveInt(req.params.id, "sup_id");
-    const b_id = parsePositiveInt(req.params.b_id, "b_id");
+    const sup_id = parseUuidOrThrow(req.params.id, "sup_id");
+    const b_id = parseUuidOrThrow(req.params.b_id, "b_id");
 
     await pool.query(
       `DELETE FROM "Branch_Supplier" WHERE b_id = $1 AND sup_id = $2`,
@@ -367,7 +368,7 @@ export async function removeSupplierFromBranch(req, res, next) {
 // Return all branches a supplier is currently assigned to
 export async function getSupplierBranches(req, res, next) {
   try {
-    const sup_id = parsePositiveInt(req.params.id, "sup_id");
+    const sup_id = parseUuidOrThrow(req.params.id, "sup_id");
     const { com_id, role_id } = req.user;
 
     // Verify supplier belongs to company (unless super admin)
@@ -405,7 +406,7 @@ export async function getSupplierBranches(req, res, next) {
 
 export async function updateSupplier(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "sup_id");
+    const id = parseUuidOrThrow(req.params.id, "sup_id");
 
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       res.status(400);
@@ -543,7 +544,7 @@ export async function deleteSupplier(req, res, next) {
       throw new Error("Branch Admins cannot delete suppliers.");
     }
 
-    const id = parsePositiveInt(req.params.id, "sup_id");
+    const id = parseUuidOrThrow(req.params.id, "sup_id");
 
     // ── Existence & Scoping check ──
     let existQuery = `SELECT sup_id, "Com_id", is_active FROM "SUPPLIER" WHERE sup_id = $1`;
@@ -612,7 +613,7 @@ export async function restoreSupplier(req, res, next) {
       throw new Error("Branch Admins cannot restore suppliers.");
     }
 
-    const id = parsePositiveInt(req.params.id, "sup_id");
+    const id = parseUuidOrThrow(req.params.id, "sup_id");
 
     let existQuery = `SELECT sup_id, is_active, "Com_id" FROM "SUPPLIER" WHERE sup_id = $1`;
     const existParams = [id];

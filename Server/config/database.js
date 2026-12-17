@@ -7,9 +7,12 @@ const { Pool } = pkg;
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false,
-  },
+  ssl:
+    process.env.DB_SSL === "false"
+      ? false
+      : {
+          rejectUnauthorized: false,
+        },
 });
 
 // Log unexpected errors on idle clients (e.g. DB restarted / network drop)

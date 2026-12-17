@@ -2,6 +2,7 @@ import pool from "../../../config/database.js";
 import { ROLES } from "../../../middleware/authMiddleware.js";
 import { getIO } from "../../../utils/socket.js";
 
+import { parseUuidOrThrow } from "../../../utils/ids.js";
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 const MAX_NAME_LENGTH = 120;
@@ -165,7 +166,7 @@ export async function getLowStockMaterials(req, res, next) {
 // ─── GET /api/raw-materials/:id ──────────────────────────────────────────────
 export async function getRawMaterialById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "rm_id");
+    const id = parseUuidOrThrow(req.params.id, "rm_id");
     const { role_id, com_id, b_id } = req.user;
 
     let query = `SELECT rm_id, rm_name, unit, stock_qty, record_level,
@@ -279,7 +280,7 @@ export async function createRawMaterial(req, res, next) {
     const dupParams = [rm_name];
 
     let resolvedComId = req.user.role_id !== ROLES.SUPER_ADMIN ? req.user.com_id : (req.body.com_id || null);
-    let resolvedBId = req.user.role_id !== ROLES.SUPER_ADMIN ? (req.user.b_id || parsePositiveInt(req.body.b_id || req.body.B_id, "b_id")) : (req.body.b_id || null);
+    let resolvedBId = req.user.role_id !== ROLES.SUPER_ADMIN ? (req.user.b_id || parseUuidOrThrow(req.body.b_id || req.body.B_id, "b_id")) : (req.body.b_id || null);
    
     if (req.user.role_id !== ROLES.SUPER_ADMIN) {
       resolvedComId = req.user.com_id;
@@ -291,7 +292,7 @@ export async function createRawMaterial(req, res, next) {
         dupQuery += ` AND b_id = $3`;
         dupParams.push(resolvedBId);
       } else if (req.body.b_id || req.body.B_id) {
-        resolvedBId = parsePositiveInt(req.body.b_id || req.body.B_id, "b_id");
+        resolvedBId = parseUuidOrThrow(req.body.b_id || req.body.B_id, "b_id");
         const branchCheck = await pool.query('SELECT com_id FROM "Branch" WHERE "B_id" = $1', [resolvedBId]);
         if (branchCheck.rows.length === 0 || branchCheck.rows[0].com_id !== req.user.com_id) {
           res.status(403);
@@ -407,7 +408,7 @@ export async function createRawMaterial(req, res, next) {
 // ─── PUT /api/raw-materials/:id ───────────────────────────────────────────────
 export async function updateRawMaterial(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "rm_id");
+    const id = parseUuidOrThrow(req.params.id, "rm_id");
 
     // ── NEW: reject empty body ──
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
@@ -566,7 +567,7 @@ export async function updateRawMaterial(req, res, next) {
 // ─── PATCH /api/raw-materials/:id/stock ───────────────────────────────────────
 export async function adjustStock(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "rm_id");
+    const id = parseUuidOrThrow(req.params.id, "rm_id");
 
     // ── NEW: body guard ──
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
@@ -676,7 +677,7 @@ export async function adjustStock(req, res, next) {
 // ─── DELETE /api/raw-materials/:id ────────────────────────────────────────────
 export async function deleteRawMaterial(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "rm_id");
+    const id = parseUuidOrThrow(req.params.id, "rm_id");
 
     let existQuery = 'SELECT stock_qty, b_id, "Com_id" FROM "Raw_Material" WHERE rm_id = $1';
     const existParams = [id];
@@ -734,8 +735,6 @@ export async function deleteRawMaterial(req, res, next) {
     if (err?.code === "23503") {
       return res.status(409).json({
         message: "Foreign key violation",
-        constraint: err.constraint,
-        detail: err.detail,
       });
     }
     next(err);
