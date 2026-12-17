@@ -526,7 +526,7 @@ export async function createBranchProduct(req, res, next) {
 
     res.status(201).json(toResponseRow(result.rows[0]));
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err?.code === "23503") {
       res.status(400);
       return next(
@@ -737,7 +737,7 @@ export async function updateBranchProduct(req, res, next) {
 
     res.json(toResponseRow(result.rows[0]));
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err?.code === "23503") {
       res.status(400);
       return next(
@@ -832,7 +832,7 @@ export async function deleteBranchProduct(req, res, next) {
 
     res.status(204).send();
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();
@@ -952,7 +952,7 @@ export async function addStock(req, res, next) {
 
     res.json(toResponseRow(result.rows[0]));
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();

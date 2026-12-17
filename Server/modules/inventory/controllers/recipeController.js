@@ -498,7 +498,7 @@ export async function createRecipeBulk(req, res, next) {
       ingredients: inserted,
     });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err?.code === "23503") {
       res.status(400);
       return next(

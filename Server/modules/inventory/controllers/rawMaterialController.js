@@ -735,8 +735,6 @@ export async function deleteRawMaterial(req, res, next) {
     if (err?.code === "23503") {
       return res.status(409).json({
         message: "Foreign key violation",
-        constraint: err.constraint,
-        detail: err.detail,
       });
     }
     next(err);

@@ -97,7 +97,7 @@ export const createWaste = async (req, res, next) => {
         [rm_id],
       );
       if (rmCheck.rows.length === 0) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(404);
         throw new Error("Raw material not found.");
       }
@@ -121,7 +121,7 @@ export const createWaste = async (req, res, next) => {
       const proCheck = await client.query(query, params);
       
       if (proCheck.rows.length === 0) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(404);
         throw new Error("Product not found in this branch.");
       }
@@ -131,7 +131,7 @@ export const createWaste = async (req, res, next) => {
 
     // ── Business rule: can't waste more than you have ──
     if (safeQty > currentStock) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       res.status(400);
       throw new Error(
         `Insufficient stock. Current stock is ${currentStock}, attempted to waste ${safeQty}.`,
@@ -140,7 +140,7 @@ export const createWaste = async (req, res, next) => {
 
     // ── Business rule: can't waste 100% of stock without reason ──
     if (safeQty === currentStock && !reason?.trim()) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       res.status(400);
       throw new Error(
         "A reason is required when wasting the entire remaining stock.",
@@ -372,7 +372,7 @@ export const updateWaste = async (req, res, next) => {
     );
     
     if (oldWaste.rows.length === 0) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       res.status(404);
       throw new Error("Waste record not found.");
     }
@@ -385,7 +385,7 @@ export const updateWaste = async (req, res, next) => {
     const diff = safeNewQty - oldQty; 
 
     if (diff > 0 && diff > currentStock) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       res.status(400);
       throw new Error(`Insufficient stock to increase waste by ${diff}. Current stock is ${currentStock}.`);
     }
@@ -468,7 +468,7 @@ export const deleteWaste = async (req, res, next) => {
       [id],
     );
     if (wasteRecord.rows.length === 0) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       res.status(404);
       throw new Error("Waste record not found.");
     }
@@ -484,7 +484,7 @@ export const deleteWaste = async (req, res, next) => {
       );
       currentStock = parseFloat(rmCheck.rows[0].stock_qty);
       if (currentStock + restoreQty > 9999999.999) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(400);
         throw new Error("Cannot restore stock: restoring this waste would exceed the maximum limit.");
       }
@@ -506,7 +506,7 @@ export const deleteWaste = async (req, res, next) => {
       if (proCheck.rows.length > 0) {
         currentStock = parseFloat(proCheck.rows[0].pro_quantity);
         if (currentStock + restoreQty > 9999999.999) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           res.status(400);
           throw new Error("Cannot restore stock: limit exceeded.");
         }

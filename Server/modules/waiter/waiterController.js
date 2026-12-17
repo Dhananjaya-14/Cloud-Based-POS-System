@@ -436,7 +436,7 @@ export async function createWaiterOrder(req, res, next) {
 
       res.status(201).json({ success: true, data: orderResult.rows[0] });
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -506,7 +506,7 @@ export async function deleteWaiterOrder(req, res, next) {
         data: deleted.rows[0],
       });
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();

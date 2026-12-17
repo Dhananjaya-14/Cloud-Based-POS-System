@@ -63,14 +63,12 @@ const handleDbError = (err, res, next) => {
     return res.status(422).json({
       success: false,
       message: "The referenced order (or_id) does not exist.",
-      detail: err.detail,
     });
   }
   if (err.code === "23514") {
     return res.status(422).json({
       success: false,
       message: "A database constraint was violated. Check delivery_status.",
-      detail: err.detail,
     });
   }
   next(err);

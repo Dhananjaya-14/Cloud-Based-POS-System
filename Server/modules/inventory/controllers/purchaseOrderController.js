@@ -582,7 +582,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Raw material with id ${it.rm_id} not found`);
             }
@@ -596,7 +596,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Product with id ${it.pro_id} not found in this branch`);
             }
@@ -628,7 +628,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
       emitSocketEvent("purchase_order:updated", result.rows[0]);
       res.json(result.rows[0]);
     } catch (txErr) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw txErr;
     } finally {
       client.release();
@@ -687,7 +687,7 @@ export async function receiveWithWastage(req, res, next) {
       );
 
       if (items.rows.length === 0) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(422);
         throw new Error(
           "Cannot mark order as received — no purchase items exist for this order",
@@ -711,7 +711,7 @@ export async function receiveWithWastage(req, res, next) {
         const netQty = grossQty - wasteQty - returnQty;
 
         if (netQty < 0) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           res.status(400);
           throw new Error(
             `Waste + Return quantity cannot exceed ordered quantity for item`,
@@ -723,7 +723,7 @@ export async function receiveWithWastage(req, res, next) {
         // not netQty, since waste/return don't reduce what's owed.
         const unitPrice = Number(adj.unit_price);
         if (!unitPrice || unitPrice <= 0) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           res.status(400);
           throw new Error(`unit_price is required for each item being received`);
         }
@@ -748,7 +748,7 @@ export async function receiveWithWastage(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Raw material with id ${it.rm_id} not found`);
             }
@@ -762,7 +762,7 @@ export async function receiveWithWastage(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Product with id ${it.pro_id} not found in this branch`);
             }
@@ -836,7 +836,7 @@ export async function receiveWithWastage(req, res, next) {
       }
       res.json(result.rows[0]);
     } catch (txErr) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw txErr;
     } finally {
       client.release();
@@ -886,7 +886,7 @@ export async function deletePurchaseOrder(req, res, next) {
       await client.query(`DELETE FROM purchase_order WHERE po_id = $1`, [id]);
       await client.query("COMMIT");
     } catch (txErr) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw txErr;
     } finally {
       client.release();

@@ -1,7 +1,7 @@
 import pool from "../../config/database.js";
 
 //Branch Admin
-export const getSalesSummaryReport = async (req, res) => {
+export const getSalesSummaryReport = async (req, res, next) => {
   try {
     const {
       b_id,
@@ -101,16 +101,13 @@ export const getSalesSummaryReport = async (req, res) => {
 
     console.error(error);
 
-    res.status(500).json({
-      message:"Failed to generate report",
-      error: error.message,
-    });
+    next(Object.assign(error, { publicMessage: "Failed to generate report" }));
 
   }
     
 };
 
-export const getProductSalesReport = async (req, res) => {
+export const getProductSalesReport = async (req, res, next) => {
   try {
     const {
       b_id,
@@ -224,15 +221,11 @@ export const getProductSalesReport = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
-      message:
-        "Failed to generate product sales report",
-      error: error.message,
-    });
+    next(Object.assign(error, { publicMessage: "Failed to generate product sales report" }));
   }
 };
 
-export const getRawMaterialStockReport = async (req, res) => {
+export const getRawMaterialStockReport = async (req, res, next) => {
   try {
     const {
       b_id,
@@ -327,17 +320,13 @@ export const getRawMaterialStockReport = async (req, res) => {
 
     console.error(error);
 
-    res.status(500).json({
-      message:
-        "Failed to generate Raw Material Stock Report",
-      error: error.message,
-    });
+    next(Object.assign(error, { publicMessage: "Failed to generate Raw Material Stock Report" }));
 
   }
 };
 
 
-export const getRawMaterialConsumptionReport = async (req,res) => {
+export const getRawMaterialConsumptionReport = async (req, res, next) => {
   try {
     const {
       b_id,
@@ -551,17 +540,13 @@ export const getRawMaterialConsumptionReport = async (req,res) => {
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
-      message:
-        "Failed to generate raw material consumption report",
-      error: error.message,
-    });
+    next(Object.assign(error, { publicMessage: "Failed to generate raw material consumption report" }));
   }
 };
 
 //Cashier
 export const getSalesDetailsReport =
-  async (req, res) => {
+  async (req, res, next) => {
     try {
       const {
         b_id,
@@ -683,18 +668,13 @@ export const getSalesDetailsReport =
     } catch (error) {
       console.error(error);
 
-      res.status(500).json({
-        message:
-          "Failed to generate Sales Details Report",
-        error:
-          error.message,
-      });
+      next(Object.assign(error, { publicMessage: "Failed to generate Sales Details Report" }));
     }
   };
 
 //Company Admin
 export const getBranchWiseSalesReport =
-  async (req, res) => {
+  async (req, res, next) => {
     try {
       const {
         com_id,
@@ -860,16 +840,11 @@ export const getBranchWiseSalesReport =
     } catch (error) {
       console.error(error);
 
-      res.status(500).json({
-        message:
-          "Failed to generate Branch Wise Sales Report",
-        error:
-          error.message,
-      });
+      next(Object.assign(error, { publicMessage: "Failed to generate Branch Wise Sales Report" }));
     }
   };
 
-export const getCashierPerformanceReport = async (req, res) => {
+export const getCashierPerformanceReport = async (req, res, next) => {
   try {
     const { b_id, fromDate, toDate, filterType } = req.body;
 
@@ -925,9 +900,6 @@ export const getCashierPerformanceReport = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({
-      message: "Failed to generate Cashier Performance report",
-      error: error.message,
-    });
+    next(Object.assign(error, { publicMessage: "Failed to generate Cashier Performance report" }));
   }
 };

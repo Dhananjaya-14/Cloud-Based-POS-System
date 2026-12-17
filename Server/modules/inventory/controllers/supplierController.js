@@ -296,7 +296,7 @@ export async function createSupplier(req, res, next) {
 
     res.status(201).json({ ...newSupplier, b_id, branches: [b_id] });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();
