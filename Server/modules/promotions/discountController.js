@@ -195,7 +195,7 @@ function calculateDiscountAmount(discount, orderAmount) {
 // ─────────────────────────────────────────────
 
 // GET /api/discounts
-export const getDiscounts = async (req, res) => {
+export const getDiscounts = async (req, res, next) => {
   try {
     const { type, active, branch_id, company_id } = req.query;
 
@@ -224,12 +224,12 @@ export const getDiscounts = async (req, res) => {
     const { rows } = await pool.query(query, params);
     res.json({ success: true, count: rows.length, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // GET /api/discounts/:id
-export const getDiscountById = async (req, res) => {
+export const getDiscountById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -250,12 +250,12 @@ export const getDiscountById = async (req, res) => {
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts
-export const createDiscount = async (req, res) => {
+export const createDiscount = async (req, res, next) => {
   try {
     const errors = validateDiscountBody(req.body, false);
     if (errors.length) return res.status(422).json({ success: false, errors });
@@ -338,12 +338,12 @@ export const createDiscount = async (req, res) => {
       return res
         .status(409)
         .json({ success: false, message: "Coupon code already exists." });
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // PUT /api/discounts/:id  — full replacement (all fields required)
-export const updateDiscount = async (req, res) => {
+export const updateDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -457,12 +457,12 @@ export const updateDiscount = async (req, res) => {
       return res
         .status(409)
         .json({ success: false, message: "Coupon code already exists." });
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // PATCH /api/discounts/:id  — partial update (only provided fields change)
-export const patchDiscount = async (req, res) => {
+export const patchDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -541,12 +541,12 @@ export const patchDiscount = async (req, res) => {
       return res
         .status(409)
         .json({ success: false, message: "Coupon code already exists." });
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // DELETE /api/discounts/:id
-export const deleteDiscount = async (req, res) => {
+export const deleteDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -567,12 +567,12 @@ export const deleteDiscount = async (req, res) => {
 
     res.json({ success: true, message: "Discount deleted successfully." });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // PATCH /api/discounts/:id/toggle
-export const toggleDiscount = async (req, res) => {
+export const toggleDiscount = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -596,12 +596,12 @@ export const toggleDiscount = async (req, res) => {
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts/apply
-export const applyDiscount = async (req, res) => {
+export const applyDiscount = async (req, res, next) => {
   try {
     const {
       coupon_code,
@@ -693,12 +693,12 @@ export const applyDiscount = async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts/:id/redeem
-export const redeemDiscount = async (req, res) => {
+export const redeemDiscount = async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { id } = req.params;
@@ -730,7 +730,7 @@ export const redeemDiscount = async (req, res) => {
     );
 
     if (!rows.length) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({
         success: false,
         message:
@@ -745,15 +745,15 @@ export const redeemDiscount = async (req, res) => {
       data: rows[0],
     });
   } catch (err) {
-    await client.query("ROLLBACK");
-    res.status(500).json({ success: false, message: err.message });
+    await client.query("ROLLBACK").catch(() => {});
+    next(err);
   } finally {
     client.release();
   }
 };
 
 // GET /api/discounts/validate/:coupon_code
-export const validateCoupon = async (req, res) => {
+export const validateCoupon = async (req, res, next) => {
   try {
     const { coupon_code } = req.params;
     const { order_amount = 0, branch_id } = req.query;
@@ -809,12 +809,12 @@ export const validateCoupon = async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // GET /api/discounts/active/today
-export const getActiveDiscountsToday = async (req, res) => {
+export const getActiveDiscountsToday = async (req, res, next) => {
   try {
     const { branch_id, company_id } = req.query;
     const now = new Date();
@@ -857,12 +857,12 @@ export const getActiveDiscountsToday = async (req, res) => {
     const { rows } = await pool.query(query, params);
     res.json({ success: true, count: rows.length, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // POST /api/discounts/combo/check
-export const checkComboDiscount = async (req, res) => {
+export const checkComboDiscount = async (req, res, next) => {
   try {
     const { branch_product_ids = [], branch_id, order_amount = 0 } = req.body;
 
@@ -888,12 +888,12 @@ export const checkComboDiscount = async (req, res) => {
 
     res.json({ success: true, count: eligible.length, data: eligible });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };
 
 // GET /api/discounts/stats/summary
-export const getDiscountStats = async (req, res) => {
+export const getDiscountStats = async (req, res, next) => {
   try {
     const { branch_id, company_id } = req.query;
     let where = "WHERE 1=1";
@@ -921,6 +921,6 @@ export const getDiscountStats = async (req, res) => {
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    next(err);
   }
 };

@@ -40,7 +40,7 @@ export const updateKitchenOrderStatus = async (req, res, next) => {
       [id]
     );
     if (orderRes.rows.length === 0) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       client.release();
       return res.status(404).json({ success: false, error: "Order not found" });
     }
@@ -48,7 +48,7 @@ export const updateKitchenOrderStatus = async (req, res, next) => {
 
     // Held orders are parked by the cashier — the kitchen can't act on them
     if (currentStatus === "hold") {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       client.release();
       return res.status(400).json({
         success: false,
@@ -141,9 +141,9 @@ export const updateKitchenOrderStatus = async (req, res, next) => {
     return res.json({ success: true, data: updatedOrder });
   } catch (err) {
     if (client) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       client.release();
     }
-    return res.status(500).json({ success: false, error: err.message });
+    return next(err);
   }
 };

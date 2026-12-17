@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./utils/asyncErrors.js";
 import express from "express";
 import cors from "cors";
 import { createServer } from "http";
@@ -192,6 +193,24 @@ const PORT = process.env.PORT || 5001; // not 5000: macOS AirPlay Receiver uses 
 // Create HTTP server and initialize Socket.IO
 const httpServer = createServer(app);
 initializeSocket(httpServer);
+
+// Log crashes outside a request (background jobs, socket handlers)
+process.on("unhandledRejection", (reason) => {
+  console.error("✗ Unhandled promise rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("✗ Uncaught exception:", err);
+  process.exit(1); // state is unknown after this: restart cleanly
+});
+
+httpServer.on("error", (err) => {
+  console.error(
+    err.code === "EADDRINUSE"
+      ? `✗ Port ${PORT} is already in use. Stop the other process or set PORT in .env`
+      : `✗ Server failed to start: ${err.message}`,
+  );
+  process.exit(1);
+});
 
 httpServer.listen(PORT, async () => {
   console.log(`Server running on port ${PORT}`);

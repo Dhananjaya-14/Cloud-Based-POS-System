@@ -100,7 +100,7 @@ function validateStatusTransition(currentStatus, newStatus) {
 // POST /orders/check-stock — validate ingredient availability BEFORE order creation
 // Body: { items: [{ Bpro_id, pro_quantity }] }
 // ─────────────────────────────────────────────
-export const checkOrderStock = async (req, res) => {
+export const checkOrderStock = async (req, res, next) => {
   try {
     const { items } = req.body;
 
@@ -192,14 +192,14 @@ export const checkOrderStock = async (req, res) => {
 
     return res.status(200).json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
 // ─────────────────────────────────────────────
 // GET /orders — list all orders (with filters)
 // ─────────────────────────────────────────────
-export const getAllOrders = async (req, res) => {
+export const getAllOrders = async (req, res, next) => {
   try {
     const { status, type, b_id, u_id, date, start_date, end_date, hours } = req.query;
 
@@ -289,7 +289,7 @@ export const getAllOrders = async (req, res) => {
 
     res.status(200).json({ success: true, count: rows.length, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
@@ -365,7 +365,7 @@ function buildOrderFilters(query, startIndex = 1) {
 // Branch Admin / Cashier / Waiter / Kitchen: own branch only
 // Query filters: status, type, u_id, date, start_date, end_date, hours
 // ─────────────────────────────────────────────
-export const getOrdersByBranch = async (req, res) => {
+export const getOrdersByBranch = async (req, res, next) => {
   try {
     const branchId = parseInt(req.params.branchId, 10);
     if (isNaN(branchId) || branchId <= 0) {
@@ -426,7 +426,7 @@ export const getOrdersByBranch = async (req, res) => {
       data: rows,
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
@@ -435,7 +435,7 @@ export const getOrdersByBranch = async (req, res) => {
 // Super Admin: any company | Admin: own company only
 // Query filters: status, type, b_id, u_id, date, start_date, end_date, hours
 // ─────────────────────────────────────────────
-export const getOrdersByCompany = async (req, res) => {
+export const getOrdersByCompany = async (req, res, next) => {
   try {
     const companyId = parseInt(req.params.companyId, 10);
     if (isNaN(companyId) || companyId <= 0) {
@@ -484,14 +484,14 @@ export const getOrdersByCompany = async (req, res) => {
       data: rows,
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
 // ─────────────────────────────────────────────
 // GET /orders/:id — get one order
 // ─────────────────────────────────────────────
-export const getOrderById = async (req, res) => {
+export const getOrderById = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id) || id <= 0) {
@@ -511,7 +511,7 @@ export const getOrderById = async (req, res) => {
 
     res.status(200).json({ success: true, data: rows[0] });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
@@ -519,7 +519,7 @@ export const getOrderById = async (req, res) => {
 // POST /orders — create new order
 // Roles allowed: Cashier (3), Branch Admin (1), Admin (2)
 // ─────────────────────────────────────────────
-export const createOrder = async (req, res) => {
+export const createOrder = async (req, res, next) => {
   try {
     // or_tax / or_totalcost / or_totalCostWtax from the client are ignored:
     // the tax rate comes from the company and totals are calculated from the items.
@@ -621,7 +621,7 @@ export const createOrder = async (req, res) => {
       tableOccupied = await occupyTable(client, createdOrder.table_id);
       await client.query("COMMIT");
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -650,14 +650,14 @@ export const createOrder = async (req, res) => {
           error: "Foreign key violation — check b_id, u_id, table_id",
         });
     }
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
 // ─────────────────────────────────────────────
 // PUT /orders/:id — update order (unified)
 // ─────────────────────────────────────────────
-export const updateOrder = async (req, res) => {
+export const updateOrder = async (req, res, next) => {
   const client = await pool.connect();
   try {
     const id = parseInt(req.params.id, 10);
@@ -673,7 +673,7 @@ export const updateOrder = async (req, res) => {
       [id]
     );
     if (!existingResult.rows.length) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(404).json({ success: false, error: "Order not found" });
     }
     const existing = existingResult.rows[0];
@@ -697,14 +697,14 @@ export const updateOrder = async (req, res) => {
 
     // Validation
     if (!VALID_TYPES.includes(or_type)) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: `Invalid or_type. Use: ${VALID_TYPES.join(" | ")}` });
     }
 
     if (or_status !== existing.or_status) {
       const transitionError = validateStatusTransition(existing.or_status, or_status);
       if (transitionError) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         return res.status(400).json({ success: false, error: transitionError });
       }
     }
@@ -715,19 +715,19 @@ export const updateOrder = async (req, res) => {
       existing.or_status === "cancelled" ||
       (existing.or_status === "completed" && !(isCashier && isStatusUnchanged))
     ) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: `Cannot edit a "${existing.or_status}" order` });
     }
 
     const chargeError = validateOrderCharges({ or_discount_pct, or_service_fee, or_addons_price });
     if (chargeError) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: chargeError });
     }
 
     const typeError = validateTypeConstraints(or_type, table_id, req.user?.features);
     if (typeError) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: typeError });
     }
 
@@ -786,12 +786,12 @@ export const updateOrder = async (req, res) => {
         const bProduct = await fetchBranchProduct(item.Bpro_id);
         const productError = checkProductForOrder(bProduct, { b_id });
         if (productError) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           return res.status(productError.status).json({ success: false, error: productError.error });
         }
         const qty = parseInt(item.qty || item.pro_quantity || 1, 10);
         if (!Number.isInteger(qty) || qty <= 0 || qty > 999) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           return res.status(400).json({ success: false, error: "Item quantity must be an integer between 1 and 999" });
         }
         // Server-side price — any unit_price sent by the client is ignored
@@ -815,14 +815,14 @@ export const updateOrder = async (req, res) => {
     }
     res.status(200).json({ success: true, data: orderUpdate.rows[0] });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     if (err.code === "23514") {
       return res.status(400).json({ success: false, error: "Constraint violation: invalid status or type value" });
     }
     if (err.code === "23503") {
       return res.status(400).json({ success: false, error: "Foreign key violation — check b_id, u_id, table_id" });
     }
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   } finally {
     client.release();
   }
@@ -832,7 +832,7 @@ export const updateOrder = async (req, res) => {
 // PATCH /orders/:id — partial update
 // Roles allowed: Branch Admin (1), Admin (2)
 // ─────────────────────────────────────────────
-export const patchOrder = async (req, res) => {
+export const patchOrder = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id) || id <= 0) {
@@ -965,7 +965,7 @@ export const patchOrder = async (req, res) => {
       if (chargesChanged) rows = [await recalculateOrderTotals(client, id)];
       await client.query("COMMIT");
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -993,7 +993,7 @@ export const patchOrder = async (req, res) => {
           success: false,
           error: "Foreign key violation — check b_id, u_id, table_id",
         });
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
@@ -1001,7 +1001,7 @@ export const patchOrder = async (req, res) => {
 // PATCH /orders/:id/status — update status only
 // Roles allowed: Cashier (3), Branch Admin (1), Admin (2)
 // ─────────────────────────────────────────────
-export const updateOrderStatus = async (req, res) => {
+export const updateOrderStatus = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id) || id <= 0) {
@@ -1065,12 +1065,9 @@ export const updateOrderStatus = async (req, res) => {
 
       await client.query("COMMIT");
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       client.release();
-      return res.status(500).json({
-        success: false,
-        error: err.message
-      });
+      return next(err);
     }
 
     client.release();
@@ -1106,7 +1103,7 @@ res.status(200).json({ success: true, data: updatedOrder });
         error: `Invalid status. Use: ${VALID_STATUSES.join(" | ")}`,
       });
     }
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };
 
@@ -1115,7 +1112,7 @@ res.status(200).json({ success: true, data: updatedOrder });
 // Roles allowed: Admin (2) only
 // Cannot delete completed or preparing orders
 // ─────────────────────────────────────────────
-export const deleteOrder = async (req, res) => {
+export const deleteOrder = async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id) || id <= 0) {
@@ -1183,7 +1180,7 @@ export const deleteOrder = async (req, res) => {
       rows = deleted.rows;
       await client.query("COMMIT");
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -1197,6 +1194,6 @@ export const deleteOrder = async (req, res) => {
         data: rows[0],
       });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    next(err);
   }
 };

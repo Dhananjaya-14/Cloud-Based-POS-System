@@ -153,7 +153,7 @@ export async function updateReturn(req, res, next) {
 
     res.json(result.rows[0]);
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();
@@ -206,7 +206,7 @@ export async function deleteReturn(req, res, next) {
 
     res.status(204).send();
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();
@@ -245,13 +245,13 @@ export async function createReturn(req, res, next) {
         [parsedRmId, bId],
       );
       if (rmCheck.rows.length === 0) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(404);
         throw new Error("Raw material not found in this branch.");
       }
       const currentStock = parseFloat(rmCheck.rows[0].stock_qty);
       if (qty > currentStock) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(400);
         throw new Error(`Cannot return ${qty} — only ${currentStock} in stock.`);
       }
@@ -272,13 +272,13 @@ export async function createReturn(req, res, next) {
         [parsedProId, bId],
       );
       if (bpCheck.rows.length === 0) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(404);
         throw new Error("Product not found in this branch.");
       }
       const currentStock = parseFloat(bpCheck.rows[0].pro_quantity);
       if (qty > currentStock) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(400);
         throw new Error(`Cannot return ${qty} — only ${currentStock} in stock.`);
       }
@@ -305,7 +305,7 @@ export async function createReturn(req, res, next) {
 
     res.status(201).json({ message: "Return recorded and stock updated." });
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     next(err);
   } finally {
     client.release();
