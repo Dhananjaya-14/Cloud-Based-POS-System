@@ -4,6 +4,7 @@ import { ROLES } from "../middleware/authMiddleware.js";
 import { emitUserEventToBranch, emitSocketEvent, SOCKET_EVENTS, getBranchUserRoom, getCompanyRoom, disconnectUserSockets } from "../utils/socket.js";
 import { issueRefreshToken, revokeAllUserRefreshTokens, setRefreshCookie } from "../utils/tokenService.js";
 
+import { parseId } from "../utils/ids.js";
 async function hashPassword(password) {
   const salt = await bcrypt.genSalt(10);
   return bcrypt.hash(password, salt);
@@ -73,7 +74,7 @@ export async function getUsers(req, res, next) {
     // Filter by Company (for Super Admins)
     if (companyId) {
       conditions.push(`COALESCE(u.com_id, b.com_id) = $${params.length + 1}`);
-      params.push(Number(companyId));
+      params.push(parseId(companyId));
     }
 
     // Filter by Role
@@ -137,7 +138,7 @@ export async function getUserById(req, res, next) {
     let branchFilter = "";
 
     if (scopedBranchId) {
-      params.push(Number(scopedBranchId));
+      params.push(parseId(scopedBranchId));
       branchFilter = `AND u."B_id" = $2`;
     }
 
@@ -194,7 +195,7 @@ export async function createUser(req, res, next) {
       const requestedBranchId = normalizeBranchId(req.body);
       const scopedBranchId = getScopedBranchId(req);
       B_id = scopedBranchId
-        ? Number(scopedBranchId)
+        ? parseId(scopedBranchId)
         : normalizeOptionalPositiveInt(requestedBranchId, "B_id");
 
       // B_id is required for cashier, waiter, kitchen staff, but optional for branch admin
@@ -314,7 +315,7 @@ export async function updateUser(req, res, next) {
     const existingParams = [id];
     let branchFilter = "";
     if (scopedBranchId) {
-      existingParams.push(Number(scopedBranchId));
+      existingParams.push(parseId(scopedBranchId));
       branchFilter = `AND "B_id" = $2`;
     }
 
@@ -356,10 +357,10 @@ export async function updateUser(req, res, next) {
       const requestedBranchId = normalizeBranchId(req.body);
       if (requestedBranchId !== undefined) {
         B_id = scopedBranchId
-          ? Number(scopedBranchId)
+          ? parseId(scopedBranchId)
           : normalizeOptionalPositiveInt(requestedBranchId, "B_id");
       } else {
-        B_id = scopedBranchId ? Number(scopedBranchId) : existingUser.rows[0].B_id;
+        B_id = scopedBranchId ? parseId(scopedBranchId) : existingUser.rows[0].B_id;
       }
 
       // B_id is required for cashier, waiter, kitchen staff, but optional for branch admin
@@ -431,7 +432,7 @@ export async function updateUser(req, res, next) {
       disconnectUserSockets(updatedUser.u_id);
 
       // Changing your own password keeps you signed in on this device only.
-      const isSelf = Number(req.user?.u_id) === Number(updatedUser.u_id);
+      const isSelf = parseId(req.user?.u_id) === parseId(updatedUser.u_id);
       if (isSelf && !deactivated) {
         const fresh = await issueRefreshToken(updatedUser.u_id, req);
         setRefreshCookie(res, fresh.token, fresh.expiresAt);
@@ -498,7 +499,7 @@ export async function deleteUser(req, res, next) {
     const getUserParams = [id];
     let branchFilter = "";
     if (scopedBranchId) {
-      getUserParams.push(Number(scopedBranchId));
+      getUserParams.push(parseId(scopedBranchId));
       branchFilter = `AND "B_id" = $2`;
     }
 
@@ -519,7 +520,7 @@ export async function deleteUser(req, res, next) {
 
     const params = [id];
     if (scopedBranchId) {
-      params.push(Number(scopedBranchId));
+      params.push(parseId(scopedBranchId));
     }
 
     const result = await pool.query(
@@ -534,7 +535,7 @@ export async function deleteUser(req, res, next) {
 
     // Prepare deletion payload
     const deletionPayload = { 
-      u_id: parseInt(id), 
+      u_id: parseId(id), 
       userName,
       actor_id: req.user?.u_id ?? null,
       actor_name: [req.user?.u_fname, req.user?.u_lname].filter(Boolean).join(" ") || req.user?.u_email || "Admin",

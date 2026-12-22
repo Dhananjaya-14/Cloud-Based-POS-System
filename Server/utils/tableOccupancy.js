@@ -15,7 +15,7 @@ export async function findOpenOrderOnTable(db, tableId, excludeOrId = null) {
     `SELECT o.or_id FROM "ORDER" o
      WHERE o.table_id = $1
        AND o.or_status = ANY($2::text[])
-       AND ($3::int IS NULL OR o.or_id <> $3::int)
+       AND ($3::uuid IS NULL OR o.or_id <> $3::uuid)
        AND NOT EXISTS (
          SELECT 1 FROM "Payment" p WHERE p.or_id = o.or_id AND p.pay_status = 'paid'
        )

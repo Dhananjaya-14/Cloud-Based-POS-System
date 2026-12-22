@@ -1,6 +1,7 @@
 import pool from "../../../config/database.js";
 import { ROLES } from "../../../middleware/authMiddleware.js";
 
+import { parseId, parseUuidOrThrow } from "../../../utils/ids.js";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function parsePositiveInt(value, fieldName) {
@@ -93,7 +94,7 @@ export async function getPurchaseItems(req, res, next) {
 // ─── GET /api/purchase-orders/:orderId/items ──────────────────────────────────
 export async function getPurchaseItemsByOrder(req, res, next) {
   try {
-    const orderId = parsePositiveInt(req.params.orderId, "po_id");
+    const orderId = parseUuidOrThrow(req.params.orderId, "po_id");
     const { role_id, com_id, b_id } = req.user;
 
     // Verify the parent purchase order exists and belongs to the company/branch
@@ -158,7 +159,7 @@ export async function getPurchaseItemsByOrder(req, res, next) {
 // ─── GET /api/purchase-items/:id ──────────────────────────────────────────────
 export async function getPurchaseItemById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "pi_id");
+    const id = parseUuidOrThrow(req.params.id, "pi_id");
     const { role_id, com_id, b_id } = req.user;
 
     let query = `SELECT
@@ -236,9 +237,9 @@ export async function createPurchaseItem(req, res, next) {
       throw new Error("po_id, either rm_id or pro_id, and qty are required");
     }
 
-    const parsedPoId  = parsePositiveInt(po_id,      "po_id");
-    const parsedRmId  = rm_id ? parsePositiveInt(rm_id, "rm_id") : null;
-    const parsedProId = pro_id ? parsePositiveInt(pro_id, "pro_id") : null;
+    const parsedPoId  = parseUuidOrThrow(po_id, "po_id");
+    const parsedRmId  = rm_id ? parseUuidOrThrow(rm_id, "rm_id") : null;
+    const parsedProId = pro_id ? parseUuidOrThrow(pro_id, "pro_id") : null;
     const parsedQty   = parsePositiveDecimal(qty,        "qty");
 
     if (parsedQty > MAX_QTY) {
@@ -361,7 +362,7 @@ export async function createPurchaseItem(req, res, next) {
 // ─── PUT /api/purchase-items/:id ──────────────────────────────────────────────
 export async function updatePurchaseItem(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "pi_id");
+    const id = parseUuidOrThrow(req.params.id, "pi_id");
     const { role_id, com_id, b_id } = req.user;
 
     const body = sanitizeBody(req.body, [
@@ -415,7 +416,7 @@ export async function updatePurchaseItem(req, res, next) {
 
     // ── FK validations ──
     if (po_id !== undefined) {
-      const parsedPoId = parsePositiveInt(po_id, "po_id");
+      const parsedPoId = parseUuidOrThrow(po_id, "po_id");
       let orderQuery = `
         SELECT po_id, status FROM purchase_order po
         JOIN "Branch" b ON b."B_id" = po.b_id
@@ -442,8 +443,8 @@ export async function updatePurchaseItem(req, res, next) {
     }
 
     if (rm_id !== undefined || pro_id !== undefined) {
-      const parsedRmId = rm_id !== undefined ? (rm_id ? parsePositiveInt(rm_id, "rm_id") : null) : current.rm_id;
-      const parsedProId = pro_id !== undefined ? (pro_id ? parsePositiveInt(pro_id, "pro_id") : null) : current.pro_id;
+      const parsedRmId = rm_id !== undefined ? (rm_id ? parseUuidOrThrow(rm_id, "rm_id") : null) : current.rm_id;
+      const parsedProId = pro_id !== undefined ? (pro_id ? parseUuidOrThrow(pro_id, "pro_id") : null) : current.pro_id;
       
       if (parsedRmId) {
         let rmQuery = `SELECT rm_id FROM "Raw_Material" WHERE rm_id = $1`;
@@ -471,7 +472,7 @@ export async function updatePurchaseItem(req, res, next) {
         }
       }
 
-      const resolvedPoId = po_id ? Number(po_id) : current.po_id;
+      const resolvedPoId = po_id ? parseId(po_id) : current.po_id;
       let dupQuery = `SELECT pi_id FROM purchase_item WHERE po_id = $1 AND pi_id <> $2 AND `;
       let dupParams = [resolvedPoId, id];
       if (parsedRmId) {
@@ -530,9 +531,9 @@ export async function updatePurchaseItem(req, res, next) {
        WHERE pi_id = $7
        RETURNING pi_id, po_id, rm_id, pro_id, qty, price, unit_price`,
       [
-        po_id      ? Number(po_id) : null,
-        rm_id !== undefined ? (rm_id ? Number(rm_id) : null) : current.rm_id,
-        pro_id !== undefined ? (pro_id ? Number(pro_id) : null) : current.pro_id,
+        po_id      ? parseId(po_id) : null,
+        rm_id !== undefined ? (rm_id ? parseId(rm_id) : null) : current.rm_id,
+        pro_id !== undefined ? (pro_id ? parseId(pro_id) : null) : current.pro_id,
         parsedQty       ?? null,
         parsedPrice     ?? null,
         parsedUnitPrice ?? null,
@@ -549,7 +550,7 @@ export async function updatePurchaseItem(req, res, next) {
 // ─── DELETE /api/purchase-items/:id ───────────────────────────────────────────
 export async function deletePurchaseItem(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "pi_id");
+    const id = parseUuidOrThrow(req.params.id, "pi_id");
     const { role_id, com_id, b_id } = req.user;
 
     // ── Existence & Scoping check ──

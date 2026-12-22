@@ -31,8 +31,8 @@ export function ensureRefreshTokenTable() {
     tableReady = pool
       .query(`
         CREATE TABLE IF NOT EXISTS "RefreshToken" (
-          rt_id        SERIAL PRIMARY KEY,
-          u_id         INTEGER NOT NULL REFERENCES "User"(u_id) ON DELETE CASCADE,
+          rt_id        UUID PRIMARY KEY DEFAULT uuidv7(),
+          u_id         UUID    NOT NULL REFERENCES "User"(u_id) ON DELETE CASCADE,
           token_hash   CHAR(64) NOT NULL UNIQUE,
           family_id    UUID NOT NULL,
           expires_at   TIMESTAMPTZ NOT NULL,

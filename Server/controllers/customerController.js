@@ -1,5 +1,6 @@
 import pool from "../config/database.js";
 
+import { isUuid } from "../utils/ids.js";
 // Shared validator
 function validateCustomerFields(
   { cust_name, cust_email, cust_phone, cust_address, loyalty_points },
@@ -75,7 +76,7 @@ export async function getCustomerById(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       return next(new Error("Invalid customer ID"));
     }
@@ -160,7 +161,7 @@ export async function updateCustomer(req, res, next) {
     const { cust_name, cust_email, cust_phone, cust_address, loyalty_points } =
       req.body;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       return next(new Error("Invalid customer ID"));
     }
@@ -243,7 +244,7 @@ export async function deleteCustomer(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       return next(new Error("Invalid customer ID"));
     }

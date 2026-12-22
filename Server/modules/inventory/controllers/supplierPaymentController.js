@@ -1,5 +1,6 @@
 import pool from "../../../config/database.js";
 
+import { parseUuidOrThrow } from "../../../utils/ids.js";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function parsePositiveInt(value, fieldName) {
@@ -65,7 +66,7 @@ export async function getSupplierPayments(req, res, next) {
 // ─── GET /api/supplier-payments/:id ──────────────────────────────────────────
 export async function getSupplierPaymentById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "pay_id");
+    const id = parseUuidOrThrow(req.params.id, "pay_id");
 
     const result = await pool.query(
       `SELECT
@@ -99,7 +100,7 @@ export async function getSupplierPaymentById(req, res, next) {
 // ─── GET /api/supplier-payments/supplier/:supId ───────────────────────────────
 export async function getPaymentsBySupplier(req, res, next) {
   try {
-    const supId = parsePositiveInt(req.params.supId, "sup_id");
+    const supId = parseUuidOrThrow(req.params.supId, "sup_id");
 
     // ── Supplier existence check ──
     const supCheck = await pool.query(
@@ -135,7 +136,7 @@ export async function getPaymentsBySupplier(req, res, next) {
 // ─── GET /api/supplier-payments/order/:poId ───────────────────────────────────
 export async function getPaymentsByOrder(req, res, next) {
   try {
-    const poId = parsePositiveInt(req.params.poId, "po_id");
+    const poId = parseUuidOrThrow(req.params.poId, "po_id");
 
     // ── Order existence check ──
     const orderCheck = await pool.query(
@@ -192,8 +193,8 @@ export async function createSupplierPayment(req, res, next) {
       throw new Error("sup_id, po_id, amount and method are required");
     }
 
-    const parsedSupId = parsePositiveInt(sup_id, "sup_id");
-    const parsedPoId  = parsePositiveInt(po_id,  "po_id");
+    const parsedSupId = parseUuidOrThrow(sup_id, "sup_id");
+    const parsedPoId  = parseUuidOrThrow(po_id, "po_id");
     const parsedAmount = parsePositiveDecimal(amount, "amount");
 
     // ── Amount cap ──
@@ -302,7 +303,7 @@ export async function createSupplierPayment(req, res, next) {
 // ─── PUT /api/supplier-payments/:id ──────────────────────────────────────────
 export async function updateSupplierPayment(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "pay_id");
+    const id = parseUuidOrThrow(req.params.id, "pay_id");
 
     const body = sanitizeBody(req.body, [
       "amount",
@@ -401,7 +402,7 @@ export async function updateSupplierPayment(req, res, next) {
 // ─── DELETE /api/supplier-payments/:id ───────────────────────────────────────
 export async function deleteSupplierPayment(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "pay_id");
+    const id = parseUuidOrThrow(req.params.id, "pay_id");
 
     const existing = await pool.query(
       `SELECT pay_id FROM supplier_payment WHERE pay_id = $1`,

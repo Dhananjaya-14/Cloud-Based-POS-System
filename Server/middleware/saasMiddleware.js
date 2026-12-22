@@ -1,6 +1,7 @@
 import pool from "../config/database.js";
 import { ROLES } from "./authMiddleware.js";
 
+import { parseId } from "../utils/ids.js";
 const getCompanyFeatures = async (com_id) => {
   if (!com_id) return null;
   const result = await pool.query(`
@@ -55,7 +56,7 @@ export const checkQuota = (quotaName, tableName, companyColumn = "com_id") => {
         const bodyBId   = req.body?.B_id ;
 
         if (bodyComId) {
-          target_com_id = Number(bodyComId);
+          target_com_id = parseId(bodyComId);
         } else if (bodyBId) {
           const br = await pool.query('SELECT com_id FROM "Branch" WHERE "B_id" = $1', [bodyBId]);
           target_com_id = br.rows[0]?.com_id ?? null;

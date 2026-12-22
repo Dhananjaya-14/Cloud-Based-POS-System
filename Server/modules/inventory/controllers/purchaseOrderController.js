@@ -2,6 +2,7 @@ import pool from "../../../config/database.js";
 import { ROLES } from "../../../middleware/authMiddleware.js";
 import { emitBranchProductEvent, emitSocketEvent, SOCKET_EVENTS } from "../../../utils/socket.js";
 
+import { parseId, parseUuidOrThrow } from "../../../utils/ids.js";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function parsePositiveInt(value, fieldName) {
@@ -75,7 +76,7 @@ export async function getPurchaseOrders(req, res, next) {
 // ─── GET /api/purchase-orders/supplier/:supId ────────────────────────────────
 export async function getPurchaseOrdersBySupplier(req, res, next) {
   try {
-    const supId = parsePositiveInt(req.params.supId, "sup_id");
+    const supId = parseUuidOrThrow(req.params.supId, "sup_id");
     const { role_id, com_id, b_id } = req.user;
 
     // Verify supplier exists and belongs to company
@@ -129,7 +130,7 @@ export async function getPurchaseOrdersBySupplier(req, res, next) {
 // ─── GET /api/purchase-orders/:id ─────────────────────────────────────────────
 export async function getPurchaseOrderById(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "po_id");
+    const id = parseUuidOrThrow(req.params.id, "po_id");
     const { role_id, com_id, b_id } = req.user;
 
     let query = `SELECT
@@ -190,8 +191,8 @@ export async function createPurchaseOrder(req, res, next) {
       throw new Error("sup_id and B_id are required");
     }
 
-    const parsedSupId = parsePositiveInt(sup_id, "sup_id");
-    const parsedBId   = parsePositiveInt(B_id,   "B_id");
+    const parsedSupId = parseUuidOrThrow(sup_id, "sup_id");
+    const parsedBId   = parseUuidOrThrow(B_id, "B_id");
 
     // ── Status validation ──
     const resolvedStatus = status ?? "pending";
@@ -272,7 +273,7 @@ export async function createPurchaseOrder(req, res, next) {
 // ─── PUT /api/purchase-orders/:id ─────────────────────────────────────────────
 export async function updatePurchaseOrder(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "po_id");
+    const id = parseUuidOrThrow(req.params.id, "po_id");
 
     const body = sanitizeBody(req.body, [
       "sup_id",
@@ -350,7 +351,7 @@ export async function updatePurchaseOrder(req, res, next) {
 
     // ── FK validations ──
     if (sup_id !== undefined) {
-      const parsedSupId = parsePositiveInt(sup_id, "sup_id");
+      const parsedSupId = parseUuidOrThrow(sup_id, "sup_id");
       let supQuery = `SELECT sup_id FROM "SUPPLIER" WHERE sup_id = $1`;
       const supParams = [parsedSupId];
       if (req.user.role_id !== ROLES.SUPER_ADMIN) {
@@ -365,7 +366,7 @@ export async function updatePurchaseOrder(req, res, next) {
     }
 
     if (B_id !== undefined) {
-      const parsedBId = parsePositiveInt(B_id, "B_id");
+      const parsedBId = parseUuidOrThrow(B_id, "B_id");
       let branchQuery = `SELECT "B_id" FROM "Branch" WHERE "B_id" = $1`;
       const branchParams = [parsedBId];
       if (req.user.role_id !== ROLES.SUPER_ADMIN) {
@@ -390,8 +391,8 @@ export async function updatePurchaseOrder(req, res, next) {
        WHERE po_id = $6
        RETURNING po_id, sup_id, b_id, status, order_date, received_date`,
       [
-        sup_id        ? Number(sup_id) : null,
-        B_id          ? Number(B_id)   : null,
+        sup_id        ? parseId(sup_id) : null,
+        B_id          ? parseId(B_id)   : null,
         status        ?? null,
         order_date    || null,
         received_date || null,
@@ -408,7 +409,7 @@ export async function updatePurchaseOrder(req, res, next) {
 // // ─── PATCH /api/purchase-orders/:id/status ───────────────────────────────────
 // export async function updatePurchaseOrderStatus(req, res, next) {
 //   try {
-//     const id = parsePositiveInt(req.params.id, "po_id");
+//     const id = parseUuidOrThrow(req.params.id, "po_id");
 
 //     const body = sanitizeBody(req.body, ["status"]);
 //     const { status } = body;
@@ -490,7 +491,7 @@ export async function updatePurchaseOrder(req, res, next) {
 
 export async function updatePurchaseOrderStatus(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "po_id");
+    const id = parseUuidOrThrow(req.params.id, "po_id");
 
     const body = sanitizeBody(req.body, ["status"]);
     const { status } = body;
@@ -581,7 +582,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Raw material with id ${it.rm_id} not found`);
             }
@@ -595,7 +596,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Product with id ${it.pro_id} not found in this branch`);
             }
@@ -627,7 +628,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
       emitSocketEvent("purchase_order:updated", result.rows[0]);
       res.json(result.rows[0]);
     } catch (txErr) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw txErr;
     } finally {
       client.release();
@@ -640,7 +641,7 @@ export async function updatePurchaseOrderStatus(req, res, next) {
 // Body: { items: [{ rm_id?, pro_id?, waste_qty?, waste_reason?, return_qty?, return_reason? }] }
 export async function receiveWithWastage(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "po_id");
+    const id = parseUuidOrThrow(req.params.id, "po_id");
     const { items: itemAdjustments = [] } = req.body;
     const { b_id, role_id, com_id } = req.user;
 
@@ -686,7 +687,7 @@ export async function receiveWithWastage(req, res, next) {
       );
 
       if (items.rows.length === 0) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         res.status(422);
         throw new Error(
           "Cannot mark order as received — no purchase items exist for this order",
@@ -710,7 +711,7 @@ export async function receiveWithWastage(req, res, next) {
         const netQty = grossQty - wasteQty - returnQty;
 
         if (netQty < 0) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           res.status(400);
           throw new Error(
             `Waste + Return quantity cannot exceed ordered quantity for item`,
@@ -722,7 +723,7 @@ export async function receiveWithWastage(req, res, next) {
         // not netQty, since waste/return don't reduce what's owed.
         const unitPrice = Number(adj.unit_price);
         if (!unitPrice || unitPrice <= 0) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           res.status(400);
           throw new Error(`unit_price is required for each item being received`);
         }
@@ -747,7 +748,7 @@ export async function receiveWithWastage(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Raw material with id ${it.rm_id} not found`);
             }
@@ -761,7 +762,7 @@ export async function receiveWithWastage(req, res, next) {
             );
 
             if (updateRes.rows.length === 0) {
-              await client.query("ROLLBACK");
+              await client.query("ROLLBACK").catch(() => {});
               res.status(404);
               throw new Error(`Product with id ${it.pro_id} not found in this branch`);
             }
@@ -835,7 +836,7 @@ export async function receiveWithWastage(req, res, next) {
       }
       res.json(result.rows[0]);
     } catch (txErr) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw txErr;
     } finally {
       client.release();
@@ -848,7 +849,7 @@ export async function receiveWithWastage(req, res, next) {
 // ─── DELETE /api/purchase-orders/:id ─────────────────────────────────────────
 export async function deletePurchaseOrder(req, res, next) {
   try {
-    const id = parsePositiveInt(req.params.id, "po_id");
+    const id = parseUuidOrThrow(req.params.id, "po_id");
 
     // ── Existence & Scoping check ──
     let existQuery = `
@@ -885,7 +886,7 @@ export async function deletePurchaseOrder(req, res, next) {
       await client.query(`DELETE FROM purchase_order WHERE po_id = $1`, [id]);
       await client.query("COMMIT");
     } catch (txErr) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw txErr;
     } finally {
       client.release();

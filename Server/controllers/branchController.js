@@ -3,6 +3,7 @@ import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { BRANCH_SOCKET_ROOM, emitSocketEvent, SOCKET_EVENTS } from "../utils/socket.js";
 
+import { isUuid, parseId } from "../utils/ids.js";
 function getActorMeta(req) {
   return {
     actor_id: req.user?.u_id ?? null,
@@ -69,7 +70,7 @@ function validateBranchFields({
     );
   }
 
-  if (!com_id || isNaN(Number(com_id))) {
+  if (!com_id || !isUuid(com_id)) {
     errors.push("A valid company (com_id) is required.");
   }
 
@@ -118,12 +119,12 @@ export async function getBranchById(req, res, next) {
     const { id } = req.params;
     const { role_id, b_id, com_id } = req.user || {};
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch ID.");
     }
 
-    const branchId = Number(id);
+    const branchId = parseId(id);
 
     // Check permissions for non-admin roles
     if (
@@ -132,7 +133,7 @@ export async function getBranchById(req, res, next) {
       role_id === ROLES.WAITER ||
       role_id === ROLES.KITCHEN_STAFF
     ) {
-      if (b_id == null || Number(b_id) !== branchId) {
+      if (b_id == null || parseId(b_id) !== branchId) {
         return res.status(403).json({
           message: "You can only access your assigned branch.",
         });
@@ -155,7 +156,7 @@ export async function getBranchById(req, res, next) {
     // Add company filter for admin users
     if (role_id === ROLES.ADMIN && com_id != null) {
       query += ` AND b."com_id" = $2`;
-      queryParams.push(Number(com_id));
+      queryParams.push(parseId(com_id));
     }
 
     const result = await pool.query(query, queryParams);
@@ -226,7 +227,7 @@ export async function createBranch(req, res, next) {
         B_email.trim().toLowerCase(),
         B_conNo.trim(),
         sanitizeStr(B_address),
-        Number(com_id),
+        parseId(com_id),
       ],
     );
 
@@ -295,7 +296,7 @@ export async function updateBranch(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch ID.");
     }
@@ -340,7 +341,7 @@ export async function updateBranch(req, res, next) {
       );
     }
 
-    if (com_id !== undefined && isNaN(Number(com_id))) {
+    if (com_id !== undefined && !isUuid(com_id)) {
       fieldErrors.push("A valid company (com_id) is required.");
     }
 
@@ -408,7 +409,7 @@ export async function updateBranch(req, res, next) {
         B_email ? B_email.trim().toLowerCase() : null,
         B_conNo ? B_conNo.trim() : null,
         B_address ? sanitizeStr(B_address) : null,
-        com_id ? Number(com_id) : null,
+        com_id ? parseId(com_id) : null,
         id,
         newStatus !== undefined ? Boolean(newStatus) : null,
       ],
@@ -478,7 +479,7 @@ export async function deleteBranch(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (isNaN(Number(id))) {
+    if (!isUuid(id)) {
       res.status(400);
       throw new Error("Invalid branch ID.");
     }
@@ -517,7 +518,7 @@ export async function deleteBranch(req, res, next) {
       emitSocketEvent(
         SOCKET_EVENTS.BRANCH_DELETED,
         { 
-          B_id: Number(id), 
+          B_id: parseId(id), 
           ...branchData,
           ...actorMeta,
           timestamp: new Date().toISOString()
@@ -533,7 +534,7 @@ export async function deleteBranch(req, res, next) {
         emitSocketEvent(
           SOCKET_EVENTS.BRANCH_DELETED,
           { 
-            B_id: Number(id), 
+            B_id: parseId(id), 
             ...branchData,
             ...actorMeta,
             timestamp: new Date().toISOString()

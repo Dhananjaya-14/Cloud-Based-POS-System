@@ -5,6 +5,7 @@ import { ROLES } from "../middleware/authMiddleware.js";
 import { corsOrigin, corsOriginsLabel } from "./corsOrigins.js";
 import pool from "../config/database.js";
 
+import { parseId } from "./ids.js";
 let io;
 
 const BRANCH_UPDATE_ROOM = "branch-updates";
@@ -144,7 +145,7 @@ export const disconnectUserSockets = (userId) => {
   if (!io || userId == null) return 0;
   let count = 0;
   for (const socket of io.sockets.sockets.values()) {
-    if (Number(socket.user?.u_id) === Number(userId)) {
+    if (parseId(socket.user?.u_id) === parseId(userId)) {
       socket.disconnect(true);
       count++;
     }
