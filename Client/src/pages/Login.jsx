@@ -1,10 +1,17 @@
 import { useTranslation } from "react-i18next";
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import LoginLayout from "../components/register/LoginLayout";
+import { User, Lock, Eye, EyeOff, Home, QrCode, ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { getStatsOverview } from "../services/api";
 import { getRoleHome as getRoleRoute, isSafeRedirect } from "../utils/roleRoutes";
+
+const formatCompactNumber = (num) => {
+  const n = Number(num);
+  if (!Number.isFinite(n)) return "--";
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+  return n.toLocaleString();
+};
 
 const Login = () => {
   const { t } = useTranslation();
