@@ -759,7 +759,7 @@ const CashierPos = () => {
           </section>
 
           {/* ── RIGHT: Shopping cart ────────────────────────────────────────── */}
-          <aside className="h-fit rounded-2xl overflow-hidden shadow-md ring-1 ring-slate-200/60">
+          <aside className="h-fit rounded-2xl overflow-hidden shadow-md ring-1 ring-slate-200/60 xl:sticky xl:top-4 xl:self-start">
 
             {/* Cart header */}
             <div className="flex items-center justify-between gap-3 bg-[#0D2236] px-5 py-4 text-white">
