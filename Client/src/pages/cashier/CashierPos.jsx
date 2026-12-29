@@ -58,12 +58,105 @@ import SelectionGroup from "../../components/cashier/pos/SelectionGroup";
 
 // ── Category definitions ──────────────────────────────────────────────────────
 const CATEGORIES = [
-  { label: "All Items",     icon: FaStore       },
+  { label: "All Items",     icon: FaStore        },
   { label: "Bar",           icon: FaWineGlassAlt },
-  { label: "Restaurant",    icon: FaUtensils    },
-  { label: "Room Service",  icon: FaBed         },
-  { label: "Front Desk",    icon: FaDesktop     },
+  { label: "Restaurant",    icon: FaUtensils     },
+  { label: "Room Service",  icon: FaBed          },
+  { label: "Front Desk",    icon: FaDesktop      },
 ];
+
+const CATEGORY_PATTERNS = {
+  "Room Service": /\b(room\s*service|rooms?|suites?|laundry|dry\s*clean|ironing|housekeeping|minibars?|mini\s*bars?|amenit(?:y|ies)|extra\s*beds?|towels?|pillows?|turndown|wake\s*up)\b/i,
+  "Front Desk": /\b(front\s*desk|frontdesk|reception|receptionist|parking|valet|baggage|luggage|bellboy|bellhop|checkout|check-out|checkin|check-in|late\s*check|early\s*check|shuttles?|airport|taxis?|transfers?|tours?|spas?|massages?|gym|fitness|pool|lockers?|conferences?|banquets?|key\s*cards?|concierge|porter|tour\s*desk)\b/i,
+  Bar: /\b(bars?|beverages?|drinks?|beers?|wines?|whiske?ys?|vodkas?|gins?|rums?|tequilas?|brandys?|cocktails?|mocktails?|mojitos?|bubble\s*tea|juices?|smoothies?|shakes?|milkshakes?|sodas?|colas?|coca\s*cola|pepsi|sprite|fanta|water|teas?|iced\s*tea|lattes?|espressos?|cappuccinos?|liquors?|alcohols?|spirits?|ales?|lagers?|champagnes?|falooda|lassi)\b/i,
+  Restaurant: /\b(restaurants?|foods?|meals?|mains?|dish(?:es)?|appetizers?|starters?|salads?|soups?|desserts?|cakes?|cheesecakes?|ice\s*creams?|bakery|pastr(?:y|ies)|breads?|buns?|sausages?|susages?|snacks?|breakfast|lunch|dinner|rice|kottu|biryani|noodles?|pastas?|spaghetti|pizzas?|burgers?|sandwich(?:es)?|seafood|fish|prawns?|crabs?|chicken|chiken|beef|pork|mutton|eggs?|omelettes?|steaks?|curr(?:y|ies)|fried|roast(?:ed)?|grill(?:ed)?|coffee|donuts?|muffins?|pies?|roles?|rolls?|samosas?|cutlets?|patis|patt(?:y|ies)|rotis?|parathas?|hoppers?|devilled|kebabs?|wraps?|tacos?|sushi|banana|cheese|veg|vegetables?)\b/i,
+};
+
+const getStationFlag = (stations, target) => {
+  if (!stations) return false;
+
+  if (typeof stations === "string") {
+    try {
+      stations = JSON.parse(stations);
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof stations !== "object") return false;
+  const normalizedTarget = target.toLowerCase().replace(/[\s_-]+/g, "");
+  return Object.entries(stations).some(
+    ([key, val]) =>
+      (val === true || val === "true") &&
+      key.toLowerCase().replace(/[\s_-]+/g, "") === normalizedTarget
+  );
+};
+
+const resolvePosCategories = (product) => {
+  const catName = String(product?.cat_name ?? "").trim().toLowerCase();
+  const stations = product?.stations && typeof product.stations === "object" ? product.stations : {};
+  const matches = new Set();
+
+  const isBarCategory =
+    catName === "bar" ||
+    catName.includes("bev") ||
+    catName.includes("drink") ||
+    catName.includes("bar");
+  const isRestaurantCategory =
+    catName === "restaurant" ||
+    catName.includes("appet") ||
+    catName.includes("dessert") ||
+    catName.includes("fast") ||
+    catName.includes("main") ||
+    catName.includes("food") ||
+    catName.includes("snack") ||
+    catName.includes("bak");
+
+  // Bar and Restaurant are mutually exclusive POS categories. Prefer an
+  // explicit DB category, then an exclusive station, then product keywords.
+  if (isBarCategory !== isRestaurantCategory) {
+    matches.add(isBarCategory ? "Bar" : "Restaurant");
+  } else if (!isBarCategory) {
+    const hasBarStation = getStationFlag(stations, "Bar");
+    const hasKitchenStation = getStationFlag(stations, "Kitchen");
+    if (hasBarStation !== hasKitchenStation) {
+      matches.add(hasBarStation ? "Bar" : "Restaurant");
+    } else {
+      const src = `${String(product?.pro_name ?? "")} ${String(product?.pro_des ?? "")} ${String(product?.pro_shortname ?? "")}`;
+      const matchesBar = CATEGORY_PATTERNS.Bar.test(src);
+      const matchesRestaurant = CATEGORY_PATTERNS.Restaurant.test(src);
+      if (matchesBar !== matchesRestaurant) {
+        matches.add(matchesBar ? "Bar" : "Restaurant");
+      }
+    }
+  }
+
+  if (catName === "room service" || catName === "roomservice" || catName.includes("room")) {
+    matches.add("Room Service");
+  }
+  if (
+    catName === "front desk" ||
+    catName === "frontdesk" ||
+    catName.includes("front") ||
+    catName.includes("desk") ||
+    catName.includes("reception") ||
+    catName.includes("concierge") ||
+    catName.includes("lobby")
+  ) {
+    matches.add("Front Desk");
+  }
+
+  // Explicit station tags can assign a product to more than one POS category.
+  if (getStationFlag(stations, "Room Service")) matches.add("Room Service");
+  if (getStationFlag(stations, "Front Desk")) matches.add("Front Desk");
+
+  // Product name keywords are fallbacks for non-food service categories.
+  const src = `${String(product?.pro_name ?? "")} ${String(product?.pro_des ?? "")} ${String(product?.pro_shortname ?? "")}`;
+  if (CATEGORY_PATTERNS["Room Service"].test(src)) matches.add("Room Service");
+  if (CATEGORY_PATTERNS["Front Desk"].test(src)) matches.add("Front Desk");
+
+  return matches;
+};
 
 // ── Order type options (for SelectionGroup) ───────────────────────────────────
 const ORDER_TYPE_OPTIONS = [
@@ -317,12 +410,7 @@ const CashierPos = () => {
       const short = String(p.pro_shortname ?? "").toLowerCase();
       if (term && ![name, desc, short].some(v => v.includes(term))) return false;
       if (selectedCategory === "All Items") return true;
-      const src = `${name} ${desc}`;
-      const cat = src.includes("bar") || src.includes("beer") || src.includes("wine") || src.includes("whiskey") || src.includes("cocktail") ? "Bar"
-        : src.includes("room") || src.includes("suite") || src.includes("laundry") || src.includes("checkout") || src.includes("parking") ? "Room Service"
-        : src.includes("coffee") || src.includes("steak") || src.includes("salad") || src.includes("pasta") || src.includes("sandwich") || src.includes("breakfast") || src.includes("seafood") ? "Restaurant"
-        : "Front Desk";
-      return cat === selectedCategory;
+      return resolvePosCategories(p).has(selectedCategory);
     });
   }, [products, searchTerm, selectedCategory]);
 
@@ -652,7 +740,11 @@ const CashierPos = () => {
                 </div>
               ) : filteredProducts.length === 0 ? (
                 <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center font-inter text-sm text-slate-500">
-                  No products match your search.
+                  {searchTerm.trim()
+                    ? `No products match your search in ${selectedCategory}.`
+                    : selectedCategory === "All Items"
+                      ? "No products are available."
+                      : `No products are available in ${selectedCategory}.`}
                 </div>
               ) : (
                 filteredProducts.map((product, idx) => (
@@ -667,7 +759,7 @@ const CashierPos = () => {
           </section>
 
           {/* ── RIGHT: Shopping cart ────────────────────────────────────────── */}
-          <aside className="h-fit rounded-2xl overflow-hidden shadow-md ring-1 ring-slate-200/60">
+          <aside className="h-fit rounded-2xl overflow-hidden shadow-md ring-1 ring-slate-200/60 xl:sticky xl:top-4 xl:self-start">
 
             {/* Cart header */}
             <div className="flex items-center justify-between gap-3 bg-[#0D2236] px-5 py-4 text-white">
