@@ -3,6 +3,46 @@ import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { emitUserEventToBranch, emitSocketEvent, SOCKET_EVENTS, getBranchUserRoom, getCompanyRoom, disconnectUserSockets } from "../utils/socket.js";
 import { issueRefreshToken, revokeAllUserRefreshTokens, setRefreshCookie } from "../utils/tokenService.js";
+import { assertBranchAccess, getBranchCompanyId, httpError, isSuperAdmin } from "../utils/scope.js";
+import { normalizeEmail, passwordProblem } from "../utils/password.js";
+
+// Which roles each role may assign to other people. Only a Super Admin can
+// create or promote an Admin or another Super Admin.
+const ASSIGNABLE_ROLES = {
+  [ROLES.SUPER_ADMIN]: Object.values(ROLES),
+  [ROLES.ADMIN]: [ROLES.BRANCH_ADMIN, ROLES.CASHIER, ROLES.WAITER, ROLES.KITCHEN_STAFF],
+  [ROLES.BRANCH_ADMIN]: [ROLES.CASHIER, ROLES.WAITER, ROLES.KITCHEN_STAFF],
+};
+
+function canAssignRole(req, roleId) {
+  return (ASSIGNABLE_ROLES[Number(req.user?.role_id)] || []).includes(Number(roleId));
+}
+
+// Loads a user the actor is allowed to manage, or throws 404.
+async function loadManagedUser(req, id, { write = true } = {}) {
+  const { rows } = await pool.query(
+    `SELECT u.u_id, u.role_id, u."B_id", u.com_id, COALESCE(u.com_id, b.com_id) AS company_id
+       FROM "User" u
+       LEFT JOIN "Branch" b ON b."B_id" = u."B_id"
+      WHERE u.u_id = $1`,
+    [id],
+  );
+  const target = rows[0];
+  if (!target) throw httpError(404, "User not found");
+
+  if (!isSuperAdmin(req)) {
+    const role = Number(req.user?.role_id);
+    const sameCompany = String(target.company_id) === String(req.user?.com_id);
+    const sameBranch = String(target.B_id) === String(req.user?.b_id);
+    if (role === ROLES.ADMIN && !sameCompany) throw httpError(404, "User not found");
+    if (role === ROLES.BRANCH_ADMIN && !sameBranch) throw httpError(404, "User not found");
+
+    // Nobody manages an account above their own level (self is always allowed)
+    const isSelf = String(target.u_id) === String(req.user?.u_id);
+    if (write && !isSelf && !canAssignRole(req, target.role_id)) throw httpError(403, "You cannot manage this account.");
+  }
+  return target;
+}
 
 import { parseId } from "../utils/ids.js";
 async function hashPassword(password) {
@@ -15,11 +55,11 @@ function normalizeBranchId(body) {
 }
 
 function getScopedBranchId(req) {
-  return req.user?.role_id === ROLES.BRANCH_ADMIN ? req.user?.b_id : null;
+  return Number(req.user?.role_id) === ROLES.BRANCH_ADMIN ? req.user?.b_id : null;
 }
 
 function ensureBranchAdminHasBranch(req, res) {
-  if (req.user?.role_id === ROLES.BRANCH_ADMIN && !req.user?.b_id) {
+  if (Number(req.user?.role_id) === ROLES.BRANCH_ADMIN && !req.user?.b_id) {
     res.status(403);
     throw new Error("No branch is assigned to this branch admin account.");
   }
@@ -63,7 +103,8 @@ export async function getUsers(req, res, next) {
     let params = [];
 
     // Actor role scopes
-    if (actorRoleId === ROLES.ADMIN && actorComId != null) {
+    if (actorRoleId === ROLES.ADMIN) {
+      if (actorComId == null) throw httpError(403, "No company is assigned to this admin account.");
       conditions.push(`COALESCE(u.com_id, b.com_id) = $${params.length + 1}`);
       params.push(actorComId);
     } else if (actorRoleId === ROLES.BRANCH_ADMIN && actorBranchId != null) {
@@ -71,8 +112,8 @@ export async function getUsers(req, res, next) {
       params.push(actorBranchId);
     }
 
-    // Filter by Company (for Super Admins)
-    if (companyId) {
+    // Filter by Company (only Super Admins can look at other companies)
+    if (companyId && actorRoleId === ROLES.SUPER_ADMIN) {
       conditions.push(`COALESCE(u.com_id, b.com_id) = $${params.length + 1}`);
       params.push(parseId(companyId));
     }
@@ -133,6 +174,7 @@ export async function getUserById(req, res, next) {
   try {
     ensureBranchAdminHasBranch(req, res);
     const { id } = req.params;
+    await loadManagedUser(req, id, { write: false }); // company / branch check
     const scopedBranchId = getScopedBranchId(req);
     const params = [id];
     let branchFilter = "";
@@ -171,10 +213,21 @@ export async function getUserById(req, res, next) {
 export async function createUser(req, res, next) {
   try {
     ensureBranchAdminHasBranch(req, res);
-    const { u_fname, u_lname, u_email, u_pw, u_connumber, role_id, u_status } = req.body;
+    const { u_fname, u_lname, u_connumber, role_id, u_status } = req.body;
+    const { u_pw } = req.body;
+    const u_email = normalizeEmail(req.body.u_email);
     if (!u_fname || !u_lname || !u_email || !u_pw) {
       res.status(400);
       throw new Error("u_fname, u_lname, u_email and u_pw are required");
+    }
+    const pwProblem = passwordProblem(u_pw);
+    if (pwProblem) {
+      res.status(400);
+      throw new Error(pwProblem);
+    }
+    if (!canAssignRole(req, role_id)) {
+      res.status(403);
+      throw new Error("You are not allowed to assign this role.");
     }
 
     let B_id = null;
@@ -205,12 +258,20 @@ export async function createUser(req, res, next) {
       }
 
       if (B_id) {
+        // The branch must be one the actor may manage
+        await assertBranchAccess(req, B_id);
         // Automatically look up the branch's company ID (com_id)
-        const branchRes = await pool.query('SELECT com_id FROM "Branch" WHERE "B_id" = $1', [B_id]);
-        com_id = branchRes.rows[0]?.com_id ?? null;
+        com_id = await getBranchCompanyId(B_id);
         if (!com_id) {
           res.status(400);
           throw new Error("The assigned branch does not belong to a valid company");
+        }
+      } else if (!isSuperAdmin(req)) {
+        // Company comes from the login token, never from the request
+        com_id = req.user?.com_id ?? null;
+        if (!com_id) {
+          res.status(403);
+          throw new Error("No company is assigned to your account.");
         }
       } else {
         const requestedComId = req.body?.com_id ?? req.body?.company_id;
@@ -224,7 +285,7 @@ export async function createUser(req, res, next) {
 
     // Check for existing email
     const existing = await pool.query(
-      'SELECT u_id FROM "User" WHERE u_email = $1',
+      'SELECT u_id FROM "User" WHERE LOWER(u_email) = $1',
       [u_email],
     );
     if (existing.rows.length > 0) {
@@ -308,8 +369,26 @@ export async function updateUser(req, res, next) {
   try {
     ensureBranchAdminHasBranch(req, res);
     const { id } = req.params;
-    const { u_fname, u_lname, u_email, u_pw, u_connumber, role_id, u_status } = req.body;
+    const { u_fname, u_lname, u_pw, u_connumber, role_id, u_status } = req.body;
+    const u_email = req.body.u_email === undefined ? undefined : normalizeEmail(req.body.u_email);
     let scopedBranchId = getScopedBranchId(req);
+
+    // Company / branch / role-level check before anything else
+    const managed = await loadManagedUser(req, id);
+
+    if (u_pw) {
+      const pwProblem = passwordProblem(u_pw);
+      if (pwProblem) {
+        res.status(400);
+        throw new Error(pwProblem);
+      }
+    }
+
+    // A role may only change to one the actor is allowed to assign
+    if (role_id !== undefined && Number(role_id) !== Number(managed.role_id) && !canAssignRole(req, role_id)) {
+      res.status(403);
+      throw new Error("You are not allowed to assign this role.");
+    }
 
     // Ensure user exists
     const existingParams = [id];
@@ -343,7 +422,7 @@ export async function updateUser(req, res, next) {
       com_id = null;
     } else if (targetRoleId === ROLES.ADMIN) {
       const requestedComId = req.body?.com_id ?? req.body?.company_id;
-      if (requestedComId !== undefined) {
+      if (requestedComId !== undefined && isSuperAdmin(req)) {
         com_id = normalizeOptionalPositiveInt(requestedComId, "com_id");
       } else {
         com_id = existingUser.rows[0].com_id;
@@ -370,20 +449,32 @@ export async function updateUser(req, res, next) {
       }
 
       if (B_id) {
+        // The (new) branch must be one the actor may manage
+        await assertBranchAccess(req, B_id);
         // Automatically look up the branch's company ID (com_id)
-        const branchRes = await pool.query('SELECT com_id FROM "Branch" WHERE "B_id" = $1', [B_id]);
-        com_id = branchRes.rows[0]?.com_id ?? null;
+        com_id = await getBranchCompanyId(B_id);
         if (!com_id) {
           res.status(400);
           throw new Error("The assigned branch does not belong to a valid company");
         }
       } else {
         const requestedComId = req.body?.com_id ?? req.body?.company_id;
-        if (requestedComId !== undefined) {
+        if (requestedComId !== undefined && isSuperAdmin(req)) {
           com_id = normalizeOptionalPositiveInt(requestedComId, "com_id");
         } else {
           com_id = existingUser.rows[0].com_id;
         }
+      }
+    }
+
+    if (u_email) {
+      const taken = await pool.query(
+        'SELECT u_id FROM "User" WHERE LOWER(u_email) = $1 AND u_id <> $2',
+        [u_email, id],
+      );
+      if (taken.rows.length > 0) {
+        res.status(400);
+        throw new Error("Email already in use");
       }
     }
 
@@ -493,6 +584,11 @@ export async function deleteUser(req, res, next) {
   try {
     ensureBranchAdminHasBranch(req, res);
     const { id } = req.params;
+    if (String(id) === String(req.user?.u_id)) {
+      res.status(400);
+      throw new Error("You cannot delete your own account.");
+    }
+    await loadManagedUser(req, id);
     const scopedBranchId = getScopedBranchId(req);
 
     // Get user branch before deletion

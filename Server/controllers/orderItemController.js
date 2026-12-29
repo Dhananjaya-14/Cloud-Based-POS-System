@@ -85,64 +85,6 @@ function guardOrderStatus(or_status, roleId) {
   return null;
 }
 
-// Unit conversion for recipe ingredients
-function convertQty(recipeQty, recipeUnit, stockUnit) {
-  const rUnit = String(recipeUnit || "").toLowerCase().trim();
-  const sUnit = String(stockUnit || "").toLowerCase().trim();
-
-  if (rUnit === sUnit || !rUnit || !sUnit) return recipeQty;
-
-  // Weight conversions
-  if (rUnit === "g"  && sUnit === "kg") return recipeQty / 1000;
-  if (rUnit === "kg" && sUnit === "g")  return recipeQty * 1000;
-  if (rUnit === "mg" && sUnit === "g")  return recipeQty / 1000;
-  if (rUnit === "mg" && sUnit === "kg") return recipeQty / 1_000_000;
-
-  // Volume conversions
-  if (rUnit === "ml" && sUnit === "l")  return recipeQty / 1000;
-  if (rUnit === "l"  && sUnit === "ml") return recipeQty * 1000;
-
-  // Count conversions
-  if (rUnit === "pcs"   && sUnit === "dozen") return recipeQty / 12;
-  if (rUnit === "units" && sUnit === "dozen") return recipeQty / 12;
-
-  return recipeQty;
-}
-
-async function adjustRecipeIngredients(client, pro_id, b_id, quantity, operation) {
-  const recipesResult = await client.query(
-    `SELECT
-       r."rawmaterial_ID" AS "rawmaterial_id",
-       r."quantity_req",
-       COALESCE(r."unit", rm."unit") AS "recipe_unit",
-       rm."unit"                     AS "stock_unit"
-     FROM public."RECIPE"        r
-     JOIN public."Raw_Material"  rm ON rm."rm_id" = r."rawmaterial_ID"
-     WHERE r."pro_id" = $1
-     FOR UPDATE OF rm`,
-    [pro_id]
-  );
-
-  for (const recipe of recipesResult.rows) {
-    const totalQty = recipe.quantity_req * quantity;
-    const convertedQty = convertQty(totalQty, recipe.recipe_unit, recipe.stock_unit);
-    const stockExpr = operation === "subtract"
-      ? "GREATEST(0, stock_qty - $1)"
-      : "stock_qty + $1";
-
-    await client.query(
-      `UPDATE public."Raw_Material"
-         SET stock_qty = ${stockExpr}
-       WHERE rm_id = $2
-         AND (
-           b_id = $3
-           OR (b_id IS NULL AND $3::uuid IS NULL)
-         )`,
-      [convertedQty, recipe.rawmaterial_id, b_id ?? null]
-    );
-  }
-}
-
 /**
  * Transaction-safe stock adjuster for order items.
  *

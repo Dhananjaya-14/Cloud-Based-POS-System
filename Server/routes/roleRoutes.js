@@ -6,7 +6,7 @@ import {
   updateRole,
   deleteRole,
 } from "../controllers/roleController.js";
-import { requireAuth, requireBranchAdminOrAdmin } from "../middleware/authMiddleware.js";
+import { requireAuth, requireBranchAdminOrAdmin, requireSuperAdmin } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -15,8 +15,9 @@ router.use(requireAuth, requireBranchAdminOrAdmin);
 
 router.get("/", getRoles);
 router.get("/:id", getRoleById);
-router.post("/", createRole);
-router.put("/:id", updateRole);
-router.delete("/:id", deleteRole);
+// Roles are shared by every company: only the platform owner may change them
+router.post("/", requireSuperAdmin, createRole);
+router.put("/:id", requireSuperAdmin, updateRole);
+router.delete("/:id", requireSuperAdmin, deleteRole);
 
 export default router;

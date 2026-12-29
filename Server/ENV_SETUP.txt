@@ -21,3 +21,15 @@ INSTRUCTIONS:
    - DATABASE_URL: Get this from your Neon DB dashboard
    - JWT_SECRET: Generate a secure random string
 
+
+
+CASH DRAWER (optional), then restart the server.
+
+A) Drawer agent on each cashier PC (works with a cloud server):
+DRAWER_AGENTS=<long-random-key>:<cashier u_id>|<u_id>,<next-key>:<u_id>
+   Each key is one cashier PC; the u_ids are the cashiers who use that PC.
+   Keys need 16+ characters. On the PC see drawer-agent/drawer.env.example.
+
+B) Printer attached to the server itself (used for cashiers not listed above):
+CASH_DRAWER_HOST=192.168.1.50       # network printer (CASH_DRAWER_PORT, default 9100)
+CASH_DRAWER_PRINTER=EPSON_TM_T82    # or a printer installed on the server machine

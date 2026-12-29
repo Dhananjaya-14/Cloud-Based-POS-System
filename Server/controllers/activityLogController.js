@@ -307,6 +307,8 @@ export async function deleteActivityLog(req, res, next) {
         type: "deleted",
         log_ids: result.rows.map((row) => row.log_id),
         deleted_count: result.rowCount,
+        com_id: req.user?.com_id ?? null,
+        b_id: req.user?.b_id ?? null,
       },
       { room: BRANCH_SOCKET_ROOM },
     );

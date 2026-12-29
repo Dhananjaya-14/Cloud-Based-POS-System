@@ -6,8 +6,10 @@ import { createServer } from "http";
 import { initializeSocket } from "./utils/socket.js";
 import { activityLogger } from "./middleware/activityLogger.js";
 import returnRoutes from "./routes/returnRoutes.js";
+import drawerRoutes from "./routes/drawerRoutes.js";
 import { checkDatabaseConnection } from "./config/database.js";
 import { ensureRefreshTokenTable, purgeExpiredRefreshTokens } from "./utils/tokenService.js";
+import { ensurePayherePendingTable } from "./controllers/payhereController.js";
 import { corsOrigin } from "./utils/corsOrigins.js";
 
 
@@ -151,6 +153,7 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/order-items", orderItemRoutes);
 app.use("/api/kitchen", kitchenRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/drawer", drawerRoutes);
 app.use("/api/discounts", discountRoutes);
 
 // -- Delivery & Terminals
@@ -219,6 +222,8 @@ httpServer.listen(PORT, async () => {
     try {
       await ensureRefreshTokenTable();
       console.log("✓ RefreshToken table ready");
+      await ensurePayherePendingTable();
+      console.log("✓ PayHere pending-payment table ready");
 
       // Remove expired refresh tokens now and once a day.
       const purge = () =>

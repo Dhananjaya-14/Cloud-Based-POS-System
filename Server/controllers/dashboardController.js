@@ -1,9 +1,12 @@
 import pool from "../config/database.js";
+import { resolveBranchId } from "../utils/scope.js";
 
 
 export async function getCashierDashboardStats(req, res, next) {
   try {
-    const { b_id } = req.query;
+    // Branch-level roles always get their own branch; Admins may pick one of
+    // their company's branches.
+    const b_id = await resolveBranchId(req, req.query.b_id);
 
     if (!b_id) {
       return res.status(400).json({

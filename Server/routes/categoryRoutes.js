@@ -1,5 +1,5 @@
 import express from "express";
-import { requireAuth } from "../middleware/authMiddleware.js";
+import { requireAuth, requireBranchAdminOrAdmin } from "../middleware/authMiddleware.js";
 import {
   getCategories,
   getCategoryById,
@@ -15,9 +15,10 @@ router.use(requireAuth);
 
 router.get("/", getCategories);
 router.get("/:id", getCategoryById);
-router.post("/", createCategory);
-router.put("/:id", updateCategory);
-router.delete("/:id", deleteCategory);
+// Categories are shared data: only managers may change them
+router.post("/", requireBranchAdminOrAdmin, createCategory);
+router.put("/:id", requireBranchAdminOrAdmin, updateCategory);
+router.delete("/:id", requireBranchAdminOrAdmin, deleteCategory);
 
 export default router;
 

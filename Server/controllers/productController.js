@@ -206,7 +206,9 @@ export async function getProductById(req, res, next) {
 export async function createProduct(req, res, next) {
   try {
           const { pro_name, pro_price, pro_image, cat_id, add_ons, stations, product_type } = req.body;
-      const com_id = normalizeComId(req.body);
+      // Only a Super Admin may choose the company; everyone else uses their own
+      const com_id =
+        Number(req.user?.role_id) === ROLES.SUPER_ADMIN ? normalizeComId(req.body) : req.user?.com_id ?? undefined;
 
       if (
         !pro_name ||
@@ -295,7 +297,7 @@ const insertParams = resolvedCatId
       // Get all branches for this company
       try {
         const branchesResult = await pool.query(
-          'SELECT "b_id" FROM "public"."Branch" WHERE "Com_id" = $1',
+          'SELECT "B_id" AS b_id FROM "public"."Branch" WHERE com_id = $1',
           [com_id]
         );
         
@@ -439,7 +441,7 @@ export async function updateProduct(req, res, next) {
       // Also emit to all branch rooms in this company
       try {
         const branchesResult = await pool.query(
-          'SELECT "b_id" FROM "public"."Branch" WHERE "Com_id" = $1',
+          'SELECT "B_id" AS b_id FROM "public"."Branch" WHERE com_id = $1',
           [targetComId]
         );
         

@@ -25,20 +25,17 @@ export const requireFeature = (featureName) => {
         return res.status(403).json({ error: "No company associated with this user." });
       }
 
+      // No package found: block, like requireModule does
       const features = await getCompanyFeatures(com_id);
-      if (!features) {
-        return next();
-      }
 
-      if (features[featureName] === true) return next();
+      if (features && features[featureName] === true) return next();
 
       return res.status(403).json({
         error: "Access Denied. Your current package does not include this feature. Please upgrade your plan.",
         feature: featureName,
       });
     } catch (err) {
-      console.error("requireFeature error:", err);
-      res.status(500).json({ error: "Server error while checking package features." });
+      next(err);
     }
   };
 };
@@ -65,10 +62,17 @@ export const checkQuota = (quotaName, tableName, companyColumn = "com_id") => {
         }
       }
 
-      if (!target_com_id) return next(); 
+      if (!target_com_id) {
+        return res.status(403).json({ error: "No company associated with this user." });
+      }
 
+      // No package found: block instead of allowing unlimited records
       const features = await getCompanyFeatures(target_com_id);
-      if (!features) return next(); 
+      if (!features) {
+        return res.status(403).json({
+          error: "This company has no package assigned. Please contact support.",
+        });
+      }
 
       const limit = features[quotaName];
       if (limit === undefined || limit === null) return next(); 
@@ -90,8 +94,7 @@ export const checkQuota = (quotaName, tableName, companyColumn = "com_id") => {
 
       next();
     } catch (err) {
-      console.error("checkQuota error:", err);
-      res.status(500).json({ error: "Server error while checking package quota." });
+      next(err);
     }
   };
 };
@@ -135,8 +138,7 @@ export function requireModule(moduleKey) {
       return next();
 
     } catch (err) {
-      console.error("[requireModule] Error checking module access:", err);
-      return res.status(500).json({ success: false, error: "Internal server error during module verification" });
+      return next(err);
     }
   };
 }

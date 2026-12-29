@@ -14,32 +14,10 @@ import {
   round2,
 } from "../utils/orderTotals.js";
 import { occupyTable, releaseTableIfNoOpenOrders } from "../utils/tableOccupancy.js";
+import { convertRecipeQty } from "../utils/units.js";
+import { deductIngredients, restoreIngredients, shouldDeductIngredients, shouldRestoreIngredients } from "../utils/orderStock.js";
+import { assertBranchAccess, assertOrderAccess, branchScopeSql, resolveBranchId, httpError } from "../utils/scope.js";
 
-
-import { isUuid, parseId } from "../utils/ids.js";
-// Unit conversion for recipe ingredients
-function convertRecipeQty(recipeQty, recipeUnit, stockUnit) {
-  const rUnit = String(recipeUnit || "").toLowerCase().trim();
-  const sUnit = String(stockUnit || "").toLowerCase().trim();
-
-  if (rUnit === sUnit || !rUnit || !sUnit) return recipeQty;
-
-  // Weight conversions
-  if (rUnit === "g" && sUnit === "kg") return recipeQty / 1000;
-  if (rUnit === "kg" && sUnit === "g") return recipeQty * 1000;
-  if (rUnit === "mg" && sUnit === "g") return recipeQty / 1000;
-  if (rUnit === "mg" && sUnit === "kg") return recipeQty / 1_000_000;
-
-  // Volume conversions
-  if (rUnit === "ml" && sUnit === "l") return recipeQty / 1000;
-  if (rUnit === "l" && sUnit === "ml") return recipeQty * 1000;
-
-  // Count conversions
-  if (rUnit === "pcs" && sUnit === "dozen") return recipeQty / 12;
-  if (rUnit === "units" && sUnit === "dozen") return recipeQty / 12;
-
-  return recipeQty;
-}
 
 // ─────────────────────────────────────────────
 // CONSTANTS
@@ -58,6 +36,53 @@ const STATUS_TRANSITIONS = {
   completed: [],
   cancelled: [], 
 };
+
+// One payment status per order (a split bill has several Payment rows, and a
+// plain join would return the order once per row).
+const PAY_STATUS_SQL = `(SELECT CASE WHEN bool_or(p.pay_status = 'paid') THEN 'paid' ELSE MAX(p.pay_status) END
+                          FROM "Payment" p WHERE p.or_id = o.or_id)`;
+
+// LIMIT / OFFSET from ?limit= and ?offset= (default 500, never more than 1000)
+function pageClause(query) {
+  const limit = Math.min(Math.max(parseInt(query.limit, 10) || 500, 1), 1000);
+  const offset = Math.max(parseInt(query.offset, 10) || 0, 0);
+  return `LIMIT ${limit} OFFSET ${offset}`;
+}
+
+// Package features of the company that owns a branch. requireModule only loads
+// them on some routes, so order handlers read them here.
+async function getPackageFeatures(db, branchId) {
+  const { rows } = await db.query(
+    `SELECT p.features
+       FROM "Branch" b
+       JOIN "Company" c ON c.com_id = b.com_id
+       LEFT JOIN "Package" p ON p.package_id = c.package_id
+      WHERE b."B_id" = $1`,
+    [branchId],
+  );
+  return rows[0]?.features ?? null;
+}
+
+// Cashiers and waiters can give a discount up to this percentage; more needs
+// a Branch Admin / Admin.
+const MAX_STAFF_DISCOUNT_PCT = Number(process.env.MAX_STAFF_DISCOUNT_PCT ?? 10);
+
+function discountLimitError(req, pct) {
+  const role = Number(req.user?.role_id);
+  const needsApproval = role === ROLES.CASHIER || role === ROLES.WAITER || role === ROLES.KITCHEN_STAFF;
+  if (needsApproval && Number(pct) > MAX_STAFF_DISCOUNT_PCT) {
+    return `A discount above ${MAX_STAFF_DISCOUNT_PCT}% needs a Branch Admin or Admin.`;
+  }
+  return null;
+}
+
+// Moves raw-material stock when an order changes status (one rule for every
+// endpoint that can change the status). Returns stock shortages, if any.
+async function applyStatusStock(client, orderId, from, to) {
+  if (shouldDeductIngredients(from, to)) return deductIngredients(client, orderId);
+  if (shouldRestoreIngredients(from, to)) await restoreIngredients(client, orderId);
+  return [];
+}
 
 // ─────────────────────────────────────────────
 // SHARED VALIDATORS
@@ -80,7 +105,7 @@ function validateTypeConstraints(or_type, table_id, features) {
  * Checks whether a status transition is legal.
  * Returns an error string or null if valid.
  */
-function validateStatusTransition(currentStatus, newStatus) {
+export function validateStatusTransition(currentStatus, newStatus) {
   if (!VALID_STATUSES.includes(newStatus)) {
     return `Invalid status "${newStatus}". Use: ${VALID_STATUSES.join(" | ")}`;
   }
@@ -120,15 +145,17 @@ export const checkOrderStock = async (req, res, next) => {
       if (!Bpro_id || !pro_quantity) continue;
 
       const bp = await pool.query(
-        `SELECT bp.pro_id, bp.pro_quantity AS branch_qty, bp.pro_name, p.product_type 
+        `SELECT bp.pro_id, bp."B_id" AS branch_id, bp.pro_quantity AS branch_qty, bp.pro_name, p.product_type 
          FROM public."Branch_Product" bp
          JOIN public."Product" p ON p.pro_id = bp.pro_id
          WHERE bp."Bpro_id" = $1`,
         [Bpro_id],
       );
       if (!bp.rows.length) continue;
+      await assertBranchAccess(req, bp.rows[0].branch_id);
 
       const pro_id = bp.rows[0].pro_id;
+      const branchId = bp.rows[0].branch_id;
       const productType = bp.rows[0].product_type;
       const branchQty = Number(bp.rows[0].branch_qty || 0);
       const proName = bp.rows[0].pro_name;
@@ -150,8 +177,8 @@ export const checkOrderStock = async (req, res, next) => {
                   rm."rm_name", rm."stock_qty", rm."unit" AS stock_unit
            FROM public."RECIPE" r
            JOIN public."Raw_Material" rm ON rm."rm_id" = r."rawmaterial_ID"
-           WHERE r."pro_id" = $1`,
-          [pro_id],
+           WHERE r."pro_id" = $1 AND r."b_id" = $2`,
+          [pro_id, branchId],
         );
 
         for (const recipe of recipes.rows) {
@@ -250,9 +277,18 @@ export const getAllOrders = async (req, res, next) => {
       conditions.push(`o.or_type = $${i++}`);
       values.push(type);
     }
+    // The branch / company always comes from the login token. A b_id filter is
+    // only honoured when the user may access that branch.
     if (b_id) {
+      await assertBranchAccess(req, b_id);
       conditions.push(`o.b_id = $${i++}`);
       values.push(b_id);
+    }
+    const scope = branchScopeSql(req, "o.b_id", i);
+    if (scope.sql) {
+      conditions.push(scope.sql.replace(/^AND /, ""));
+      values.push(...scope.params);
+      i += scope.params.length;
     }
     if (u_id) {
       conditions.push(`o.u_id = $${i++}`);
@@ -280,11 +316,10 @@ export const getAllOrders = async (req, res, next) => {
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const { rows } = await pool.query(
-      `SELECT o.*, p.pay_status
+      `SELECT o.*, ${PAY_STATUS_SQL} AS pay_status
        FROM "ORDER" o
-       LEFT JOIN "Payment" p ON p.or_id = o.or_id 
        ${where} 
-       ORDER BY o.or_date DESC, o.or_time DESC`,
+       ORDER BY o.or_date DESC, o.or_time DESC ${pageClause(req.query)}`,
       values,
     );
 
@@ -412,11 +447,10 @@ export const getOrdersByBranch = async (req, res, next) => {
     const values = [branchId, ...filters.values];
 
     const { rows } = await pool.query(
-      `SELECT o.*, p.pay_status
+      `SELECT o.*, ${PAY_STATUS_SQL} AS pay_status
        FROM "ORDER" o
-       LEFT JOIN "Payment" p ON p.or_id = o.or_id
        WHERE ${conditions.join(" AND ")}
-       ORDER BY o.or_date DESC, o.or_time DESC`,
+       ORDER BY o.or_date DESC, o.or_time DESC ${pageClause(req.query)}`,
       values,
     );
 
@@ -469,12 +503,11 @@ export const getOrdersByCompany = async (req, res, next) => {
     const values = [companyId, ...filters.values];
 
     const { rows } = await pool.query(
-      `SELECT o.*, p.pay_status, b."B_name" AS b_name
+      `SELECT o.*, ${PAY_STATUS_SQL} AS pay_status, b."B_name" AS b_name
        FROM "ORDER" o
        JOIN "Branch" b ON b."B_id" = o.b_id
-       LEFT JOIN "Payment" p ON p.or_id = o.or_id
        WHERE ${conditions.join(" AND ")}
-       ORDER BY o.or_date DESC, o.or_time DESC`,
+       ORDER BY o.or_date DESC, o.or_time DESC ${pageClause(req.query)}`,
       values,
     );
 
@@ -509,6 +542,7 @@ export const getOrderById = async (req, res, next) => {
     if (!rows.length) {
       return res.status(404).json({ success: false, error: "Order not found" });
     }
+    await assertBranchAccess(req, rows[0].b_id);
 
     res.status(200).json({ success: true, data: rows[0] });
   } catch (err) {
@@ -527,8 +561,7 @@ export const createOrder = async (req, res, next) => {
     const {
       or_status = "pending",
       or_type,
-      u_id,
-      b_id,
+      b_id: requestedBranchId,
       table_id,
       or_notes = null,
       or_addons = null,
@@ -538,10 +571,15 @@ export const createOrder = async (req, res, next) => {
       or_service_fee = 0,
     } = req.body;
 
+    // The cashier and the branch come from the login, not from the request:
+    // branch-level roles always use their own branch, Admins pick one of their
+    // company's branches. u_id / b_id sent by the client are not trusted.
+    const u_id = req.user?.u_id;
+    const b_id = await resolveBranchId(req, requestedBranchId);
+
     // ── Required fields ──
     const missing = [];
     if (!or_type) missing.push("or_type");
-    if (!u_id) missing.push("u_id");
     if (!b_id) missing.push("b_id");
 
     if (missing.length) {
@@ -578,7 +616,15 @@ export const createOrder = async (req, res, next) => {
       return res.status(400).json({ success: false, error: chargeError });
     }
 
-    const typeError = validateTypeConstraints(or_type, table_id, req.user?.features);
+    const discountError = discountLimitError(req, or_discount_pct);
+    if (discountError) {
+      return res.status(403).json({ success: false, error: discountError });
+    }
+    if (Number(or_discount_pct) > 0) {
+      console.log(`[discount] order create by user ${u_id} (branch ${b_id}): ${Number(or_discount_pct)}%`);
+    }
+
+    const typeError = validateTypeConstraints(or_type, table_id, req.user?.features ?? (await getPackageFeatures(pool, b_id)));
     if (typeError) {
       return res.status(400).json({ success: false, error: typeError });
     }
@@ -678,14 +724,20 @@ export const updateOrder = async (req, res, next) => {
       return res.status(404).json({ success: false, error: "Order not found" });
     }
     const existing = existingResult.rows[0];
+    await assertBranchAccess(req, existing.b_id, client);
 
     // Merge incoming data with existing.
     // or_tax / or_totalcost / or_totalCostWtax from the client are ignored —
     // the tax rate stays as fixed at creation and totals are recalculated.
     const or_status = req.body.or_status !== undefined ? req.body.or_status : existing.or_status;
     const or_type = req.body.or_type !== undefined ? req.body.or_type : existing.or_type;
-    const u_id = req.body.u_id !== undefined ? req.body.u_id : existing.u_id;
-    const b_id = req.body.b_id !== undefined ? req.body.b_id : existing.b_id;
+    // An order never moves to another branch, and only the order's own cashier
+    // or the user making the edit can be recorded against it.
+    const u_id =
+      req.body.u_id !== undefined && String(req.body.u_id) === String(req.user?.u_id)
+        ? req.body.u_id
+        : existing.u_id;
+    const b_id = existing.b_id;
     const table_id = req.body.table_id !== undefined ? req.body.table_id : existing.table_id;
     const or_notes = req.body.or_notes !== undefined ? req.body.or_notes : existing.or_notes;
     const or_addons = req.body.or_addons !== undefined ? req.body.or_addons : existing.or_addons;
@@ -720,13 +772,35 @@ export const updateOrder = async (req, res, next) => {
       return res.status(400).json({ success: false, error: `Cannot edit a "${existing.or_status}" order` });
     }
 
+    // A paid order is locked: changing it would make the payment and the total disagree
+    const paid = await client.query(
+      `SELECT 1 FROM "Payment" WHERE or_id = $1 AND pay_status = 'paid' LIMIT 1`,
+      [id],
+    );
+    if (paid.rows.length > 0) {
+      await client.query("ROLLBACK").catch(() => {});
+      return res.status(400).json({
+        success: false,
+        error: "This order is already paid and can no longer be edited. Use a refund or return instead.",
+      });
+    }
+
     const chargeError = validateOrderCharges({ or_discount_pct, or_service_fee, or_addons_price });
     if (chargeError) {
       await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: chargeError });
     }
 
-    const typeError = validateTypeConstraints(or_type, table_id, req.user?.features);
+    const discountError = discountLimitError(req, or_discount_pct);
+    if (discountError && Number(or_discount_pct) !== Number(existing.or_discount_pct)) {
+      await client.query("ROLLBACK").catch(() => {});
+      return res.status(403).json({ success: false, error: discountError });
+    }
+    if (Number(or_discount_pct) !== Number(existing.or_discount_pct)) {
+      console.log(`[discount] order ${id} changed by user ${req.user?.u_id}: ${Number(existing.or_discount_pct)}% -> ${Number(or_discount_pct)}%`);
+    }
+
+    const typeError = validateTypeConstraints(or_type, table_id, req.user?.features ?? (await getPackageFeatures(client, b_id)));
     if (typeError) {
       await client.query("ROLLBACK").catch(() => {});
       return res.status(400).json({ success: false, error: typeError });
@@ -806,6 +880,12 @@ export const updateOrder = async (req, res, next) => {
       }
     }
 
+    // Raw-material stock follows the status (same rule as the status endpoints),
+    // calculated after any item changes above
+    if (or_status !== existing.or_status) {
+      await applyStatusStock(client, id, existing.or_status, or_status);
+    }
+
     const orderUpdate = { rows: [await recalculateOrderTotals(client, id)] };
 
     await client.query("COMMIT");
@@ -846,8 +926,6 @@ export const patchOrder = async (req, res, next) => {
     const allowed = [
       "or_status",
       "or_type",
-      "u_id",
-      "b_id",
       "table_id",
       "or_notes",
       "or_addons",
@@ -855,7 +933,7 @@ export const patchOrder = async (req, res, next) => {
       "or_allergies",
       "or_discount_pct",
       "or_service_fee",
-    ];
+    ]; // u_id and b_id are never patched: an order keeps its cashier and branch
 
     // Filter to only fields present in the request body
     const incoming = Object.fromEntries(
@@ -885,6 +963,7 @@ export const patchOrder = async (req, res, next) => {
       return res.status(404).json({ success: false, error: "Order not found" });
     }
     const current = existing.rows[0];
+    await assertBranchAccess(req, current.b_id);
 
     // ── Block editing terminal orders unless only status is being changed ──
     const isOnlyStatusChange =
@@ -932,7 +1011,27 @@ export const patchOrder = async (req, res, next) => {
 
     // ── Type-specific business rules using merged state ──
     const newTableId = incoming.table_id ?? current.table_id;
-    const typeError = validateTypeConstraints(newType, newTableId, req.user?.features);
+    if (chargesChanged) {
+      const paid = await pool.query(
+        `SELECT 1 FROM "Payment" WHERE or_id = $1 AND pay_status = 'paid' LIMIT 1`,
+        [id],
+      );
+      if (paid.rows.length > 0) {
+        return res.status(400).json({
+          success: false,
+          error: "This order is already paid and its charges can no longer be changed.",
+        });
+      }
+    }
+    if ("or_discount_pct" in incoming && Number(incoming.or_discount_pct) !== Number(current.or_discount_pct)) {
+      const discountError = discountLimitError(req, incoming.or_discount_pct);
+      if (discountError) {
+        return res.status(403).json({ success: false, error: discountError });
+      }
+      console.log(`[discount] order ${id} changed by user ${req.user?.u_id}: ${Number(current.or_discount_pct)}% -> ${Number(incoming.or_discount_pct)}%`);
+    }
+
+    const typeError = validateTypeConstraints(newType, newTableId, req.user?.features ?? (await getPackageFeatures(pool, current.b_id)));
     if (typeError) {
       return res.status(400).json({ success: false, error: typeError });
     }
@@ -964,6 +1063,10 @@ export const patchOrder = async (req, res, next) => {
       ));
       // Totals follow the new discount / service fee / add-ons
       if (chargesChanged) rows = [await recalculateOrderTotals(client, id)];
+      // Raw-material stock follows the status
+      if (incoming.or_status && incoming.or_status !== current.or_status) {
+        await applyStatusStock(client, id, current.or_status, incoming.or_status);
+      }
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
@@ -1019,41 +1122,51 @@ export const updateOrderStatus = async (req, res, next) => {
         .json({ success: false, error: "status field is required" });
     }
 
-    // ── Fetch current status ──
-    const existing = await pool.query(
-      `SELECT or_status FROM "ORDER" WHERE or_id = $1`,
-      [id],
-    );
-    if (!existing.rows.length) {
-      return res.status(404).json({ success: false, error: "Order not found" });
-    }
-    const currentStatus = existing.rows[0].or_status;
-
-    // ── Guard: no-op update ──
-    if (status === currentStatus) {
-      return res.status(400).json({
-        success: false,
-        error: `Order is already "${currentStatus}"`,
-      });
-    }
-
-    // ── Transition guard ──
-    const transitionError = validateStatusTransition(currentStatus, status);
-    if (transitionError) {
-      return res.status(400).json({ success: false, error: transitionError });
-    }
-
     const client = await pool.connect();
     let updatedOrder;
+    let currentStatus;
+    let stockShortages = [];
 
     try {
       await client.query("BEGIN");
+
+      // Lock the order so two status changes cannot run at the same time
+      const existing = await client.query(
+        `SELECT or_status, b_id FROM "ORDER" WHERE or_id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (!existing.rows.length) {
+        await client.query("ROLLBACK").catch(() => {});
+        return res.status(404).json({ success: false, error: "Order not found" });
+      }
+      await assertBranchAccess(req, existing.rows[0].b_id, client);
+      currentStatus = existing.rows[0].or_status;
+
+      // ── Guard: no-op update ──
+      if (status === currentStatus) {
+        await client.query("ROLLBACK").catch(() => {});
+        return res.status(400).json({
+          success: false,
+          error: `Order is already "${currentStatus}"`,
+        });
+      }
+
+      // ── Transition guard ──
+      const transitionError = validateStatusTransition(currentStatus, status);
+      if (transitionError) {
+        await client.query("ROLLBACK").catch(() => {});
+        return res.status(400).json({ success: false, error: transitionError });
+      }
 
       const { rows } = await client.query(
         `UPDATE "ORDER" SET or_status = $1 WHERE or_id = $2 RETURNING *`,
         [status, id],
       );
       updatedOrder = rows[0];
+
+      // Ingredients are taken when preparation starts and put back if a
+      // prepared order is cancelled
+      stockShortages = await applyStatusStock(client, id, currentStatus, status);
 
       // Other parties may still be seated at this table — only free it when none are open
       if (
@@ -1067,11 +1180,10 @@ export const updateOrderStatus = async (req, res, next) => {
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
-      client.release();
       return next(err);
+    } finally {
+      client.release();
     }
-
-    client.release();
 
     emitSocketEvent(
       "order:updated",
@@ -1096,7 +1208,7 @@ if (status === "cancelled") {
   });
 }
 
-res.status(200).json({ success: true, data: updatedOrder });
+res.status(200).json({ success: true, data: updatedOrder, stock_warnings: stockShortages });
   } catch (err) {
     if (err.code === "23514") {
       return res.status(400).json({
@@ -1124,14 +1236,24 @@ export const deleteOrder = async (req, res, next) => {
 
     // ── Fetch current order to check status ──
     const existing = await pool.query(
-      `SELECT or_status, u_id FROM "ORDER" WHERE or_id = $1`,
+      `SELECT or_status, u_id, b_id FROM "ORDER" WHERE or_id = $1`,
       [id],
     );
     if (!existing.rows.length) {
       return res.status(404).json({ success: false, error: "Order not found" });
     }
+    await assertBranchAccess(req, existing.rows[0].b_id);
 
     const { or_status } = existing.rows[0];
+
+    // Sales records are not erased: an order that has any payment stays
+    const hasPayment = await pool.query(`SELECT 1 FROM "Payment" WHERE or_id = $1 LIMIT 1`, [id]);
+    if (hasPayment.rows.length > 0) {
+      return res.status(400).json({
+        success: false,
+        error: "This order has a payment and cannot be deleted. Cancel it instead.",
+      });
+    }
 
     if (
       req.user?.role_id === ROLES.WAITER &&
@@ -1186,6 +1308,8 @@ export const deleteOrder = async (req, res, next) => {
     } finally {
       client.release();
     }
+
+    console.log(`[audit] order ${id} (status ${or_status}) deleted by user ${req.user?.u_id}`);
 
     res
       .status(200)
