@@ -158,20 +158,44 @@ const {
     };
   }, [user?.b_id, refreshTrigger]);
 
+  const branchId = user?.b_id ?? user?.B_id ?? user?.branchId ?? null;
+  const branchSubtitle = useMemo(() => {
+    if (branchName && branchId != null && String(branchId).trim() !== "") {
+      return t("branch_admin.real_time_performance_tracking_for_named_branch_id", {
+        branch: branchName,
+        id: branchId,
+        defaultValue: `Real-time performance tracking for ${branchName} branch #${branchId}`,
+      });
+    }
+    if (branchId != null && String(branchId).trim() !== "") {
+      return t("branch_admin.real_time_performance_tracking_for_branc", {
+        id: branchId,
+        defaultValue: `Real-time performance tracking for branch #${branchId}`,
+      });
+    }
+    if (branchName) {
+      return t("branch_admin.real_time_performance_tracking_for_named_branch", {
+        branch: branchName,
+        defaultValue: `Real-time performance tracking for ${branchName} branch`,
+      });
+    }
+    return t("branch_admin.real_time_performance_tracking_for_your_branch", "Real-time performance tracking for your branch");
+  }, [branchName, branchId, t]);
+
   useEffect(() => {
-    if (!user?.b_id) {
+    if (!branchId) {
       setBranchName(user?.B_name || user?.b_name || user?.branchName || "");
       return undefined;
     }
     let mounted = true;
-    getBranchById(user.b_id).then(result => {
+    getBranchById(branchId).then(result => {
       const branch = result?.data || result;
       if (mounted) setBranchName(branch?.B_name || branch?.b_name || "");
     }).catch(() => {});
     return () => {
       mounted = false;
     };
-  }, [user?.b_id, user?.B_name, user?.b_name, user?.branchName]);
+  }, [branchId, user?.B_name, user?.b_name, user?.branchName]);
 
   const rangeDays = useMemo(() => {
     const counts = {
@@ -511,7 +535,7 @@ const {
             <div>
               <h2 className="m-0 mb-1 font-space text-xl font-bold text-[#071E38]">{t("branch_admin.sales_revenue_analytics", "Sales & Revenue Analytics")}</h2>
               <p className="m-0 text-[13px] text-[#5B6470]">
-                {branchName ? `Real-time performance tracking for ${branchName} branch` : "Real-time performance tracking for your branch"}
+                {branchSubtitle}
               </p>
             </div>
             <div className="flex shrink-0 gap-1.5 self-start rounded-[9px] border border-[#E7E3D8] bg-white p-1">
