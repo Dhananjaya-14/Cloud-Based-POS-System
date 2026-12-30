@@ -564,7 +564,7 @@ export const getSalesDetailsReport =
       }
 
       const columnMap = {
-        invoice_no: 'o."or_id"',
+        invoice_no: `COALESCE(to_jsonb(o)->>'invoice_no', o."or_id"::text)`,
 
         order_date: 'o."or_date"',
 
@@ -592,7 +592,7 @@ export const getSalesDetailsReport =
               )
               .join(", ")
           : `
-            o."or_id" AS invoice_no,
+            COALESCE(to_jsonb(o)->>'invoice_no', o."or_id"::text) AS invoice_no,
             o."or_date" AS order_date,
             o."or_time" AS order_time,
             o."or_type" AS order_type,
