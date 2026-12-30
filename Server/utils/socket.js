@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { corsOrigin, corsOriginsLabel } from "./corsOrigins.js";
 import pool from "../config/database.js";
+import { assertBranchAccess, assertCompanyAccess, assertOrderAccess } from "./scope.js";
 
 import { parseId } from "./ids.js";
 let io;
@@ -13,6 +14,21 @@ const KITCHEN_UPDATE_ROOM = "kitchen-updates";
 export const ADMIN_PAYMENT_ROOM = "admin-payments";
 export const ADMIN_SUPPLIER_PAYMENT_ROOM = "admin-supplier-payments";
 export const ADMIN_PURCHASE_ORDER_ROOM = "admin-purchase-orders";
+
+// Only Super Admins join this room. Everyone else receives events through the
+// rooms of their own company / branch (see emitSocketEvent).
+const SUPER_ADMIN_ROOM = "super-admins";
+const getBranchScopeRoom = (branchId) => `tenant_branch_${branchId}`;
+
+// Rooms that used to be shared by every company. An event sent to one of them
+// is now delivered to the company and branch named in the event itself.
+const SHARED_ROOMS = new Set([
+  BRANCH_UPDATE_ROOM,
+  KITCHEN_UPDATE_ROOM,
+  "admin-payments",
+  "admin-supplier-payments",
+  "admin-purchase-orders",
+]);
 
 export const getCashierSocketRoom = (userId) => `cashier-updates:${userId}`;
 
@@ -94,11 +110,11 @@ export const emitCompanyEvent = (eventName, companyData, companyId = null) => {
   if (companyId) {
     const room = getCompanyRoom(companyId);
     io.to(room).emit(eventName, companyData);
-    console.log(`Emitted ${eventName} to company room ${room}`, companyData);
+    console.log(`Emitted ${eventName} to company room ${room}`);
   } else {
-    // Emit to all connected clients (for super admins)
-    io.emit(eventName, companyData);
-    console.log(`Emitted ${eventName} to all clients`, companyData);
+    // No company given: Super Admins only (never every connected user)
+    io.to(SUPER_ADMIN_ROOM).emit(eventName, companyData);
+    console.log(`Emitted ${eventName} to Super Admins`);
   }
   
   return true;
@@ -109,7 +125,7 @@ export const emitBranchProductEvent = (branchId, eventName, data) => {
   if (!io) return false;
   const room = getBranchInventoryRoom(branchId);
   io.to(room).emit(eventName, data);
-  console.log(`Emitted ${eventName} to room ${room}`, data);
+  console.log(`Emitted ${eventName} to room ${room}`);
   return true;
 };
 
@@ -118,7 +134,7 @@ export const emitUserEventToBranch = (branchId, eventName, userData) => {
   if (!io) return false;
   const room = getBranchUserRoom(branchId);
   io.to(room).emit(eventName, userData);
-  console.log(`Emitted ${eventName} to room ${room}`, userData);
+  console.log(`Emitted ${eventName} to room ${room}`);
   return true;
 };
 
@@ -128,13 +144,13 @@ export const emitBranchEvent = (eventName, branchData, branchId = null) => {
   
   // Always emit to the branch-updates room for super admins
   io.to(BRANCH_UPDATE_ROOM).emit(eventName, branchData);
-  console.log(`Emitted ${eventName} to BRANCH_UPDATE_ROOM`, branchData);
+  console.log(`Emitted ${eventName} to BRANCH_UPDATE_ROOM`);
   
   // Also emit to company-specific room if branch has company ID
   if (branchData?.com_id) {
     const companyRoom = getCompanyRoom(branchData.com_id);
     io.to(companyRoom).emit(eventName, branchData);
-    console.log(`Emitted ${eventName} to company room ${companyRoom}`, branchData);
+    console.log(`Emitted ${eventName} to company room ${companyRoom}`);
   }
   
   return true;
@@ -215,10 +231,14 @@ export const initializeSocket = (httpServer) => {
 
     console.log(`Socket connected: ${socket.id}, Role: ${roleId}, Branch: ${branchId}, Company: ${companyId}`);
 
-    // Join existing rooms based on role
-    if ([ROLES.SUPER_ADMIN, ROLES.ADMIN, ROLES.BRANCH_ADMIN].includes(roleId)) {
+    // Rooms come from the login token only
+    if (roleId === ROLES.SUPER_ADMIN) {
+      socket.join(SUPER_ADMIN_ROOM);
       socket.join(BRANCH_UPDATE_ROOM);
-      console.log(`Socket ${socket.id} joined BRANCH_UPDATE_ROOM`);
+    }
+    if (branchId) socket.join(getBranchScopeRoom(branchId));
+
+    if ([ROLES.SUPER_ADMIN, ROLES.ADMIN, ROLES.BRANCH_ADMIN].includes(roleId)) {
       
       // For branch admins, join their specific branch user room
       if (roleId === ROLES.BRANCH_ADMIN && branchId) {
@@ -237,10 +257,6 @@ export const initializeSocket = (httpServer) => {
       socket.join(getCashierSocketRoom(socket.user.u_id));
     }
 
-    if (roleId === ROLES.KITCHEN_STAFF) {
-      socket.join(KITCHEN_UPDATE_ROOM);
-    }
-
     // Join company-specific room
     if (socket.user?.com_id) {
       const companyRoom = getCompanyRoom(socket.user.com_id);
@@ -248,87 +264,86 @@ export const initializeSocket = (httpServer) => {
       console.log(`Socket ${socket.id} joined company room: ${companyRoom}`);
     }
 
+    // Join requests are checked against the login: a user can only join the
+    // rooms of their own company and branch. A refused join is ignored.
+    const guarded = (check, action) => async (...args) => {
+      try {
+        const id = args[0];
+        if (!id) return;
+        await check({ user: socket.user }, id);
+        action(id);
+      } catch (err) {
+        if (!err?.status) console.error("Socket join error:", err.message);
+        // otherwise: not allowed, ignore
+      }
+    };
+
     // Listen for explicit join company room requests
-    socket.on(SOCKET_EVENTS.JOIN_COMPANY_ROOM, (companyId) => {
-      if (companyId) {
+    socket.on(SOCKET_EVENTS.JOIN_COMPANY_ROOM, guarded(
+      async (req, companyId) => assertCompanyAccess(req, companyId),
+      (companyId) => {
         const companyRoom = getCompanyRoom(companyId);
         socket.join(companyRoom);
-        console.log(`Socket ${socket.id} explicitly joined company room: ${companyRoom}`);
         socket.emit("company_room_joined", { companyId, room: companyRoom });
-      }
-    });
+      },
+    ));
 
     // Listen for leaving company room
     socket.on(SOCKET_EVENTS.LEAVE_COMPANY_ROOM, (companyId) => {
       if (companyId) {
         const companyRoom = getCompanyRoom(companyId);
         socket.leave(companyRoom);
-        console.log(`Socket ${socket.id} left company room: ${companyRoom}`);
         socket.emit("company_room_left", { companyId, room: companyRoom });
       }
     });
 
     // Listen for joining branch-specific rooms for inventory
-    socket.on(SOCKET_EVENTS.JOIN_BRANCH_ROOM, (branchId) => {
-      if (branchId) {
+    socket.on(SOCKET_EVENTS.JOIN_BRANCH_ROOM, guarded(
+      (req, branchId) => assertBranchAccess(req, branchId),
+      (branchId) => {
         const branchRoom = getBranchInventoryRoom(branchId);
         socket.join(branchRoom);
-        console.log(`Socket ${socket.id} joined inventory room: ${branchRoom}`);
         socket.emit("branch_room_joined", { branchId, room: branchRoom });
-      }
-    });
+      },
+    ));
 
     // Join branch user room (for real-time user updates)
-    socket.on(SOCKET_EVENTS.JOIN_BRANCH_USER_ROOM, (branchId) => {
-      if (branchId) {
-        const branchUserRoom = getBranchUserRoom(branchId);
-        socket.join(branchUserRoom);
-        console.log(`Socket ${socket.id} joined user room: ${branchUserRoom}`);
-      }
-    });
+    socket.on(SOCKET_EVENTS.JOIN_BRANCH_USER_ROOM, guarded(
+      (req, branchId) => assertBranchAccess(req, branchId),
+      (branchId) => socket.join(getBranchUserRoom(branchId)),
+    ));
 
     // Leave branch-specific room
     socket.on(SOCKET_EVENTS.LEAVE_BRANCH_ROOM, (branchId) => {
       if (branchId) {
         const branchRoom = getBranchInventoryRoom(branchId);
         socket.leave(branchRoom);
-        console.log(`Socket ${socket.id} left inventory room: ${branchRoom}`);
         socket.emit("branch_room_left", { branchId, room: branchRoom });
       }
     });
 
     // Leave branch user room
     socket.on(SOCKET_EVENTS.LEAVE_BRANCH_USER_ROOM, (branchId) => {
-      if (branchId) {
-        const branchUserRoom = getBranchUserRoom(branchId);
-        socket.leave(branchUserRoom);
-        console.log(`Socket ${socket.id} left user room: ${branchUserRoom}`);
-      }
+      if (branchId) socket.leave(getBranchUserRoom(branchId));
     });
 
-    // Listen for order room joining (for PayHere payment confirmation)
-    socket.on("join_order_room", (orderId) => {
-      if (orderId) {
-        const orderRoom = `order_${orderId}`;
-        socket.join(orderRoom);
-        console.log(`Socket ${socket.id} joined order room: ${orderRoom}`);
-      }
-    });
+    // Order room (PayHere payment confirmation): only for orders of the user's branch
+    socket.on("join_order_room", guarded(
+      (req, orderId) => assertOrderAccess(req, orderId),
+      (orderId) => socket.join(`order_${orderId}`),
+    ));
 
     // Listen for leaving order room
     socket.on("leave_order_room", (orderId) => {
-      if (orderId) {
-        const orderRoom = `order_${orderId}`;
-        socket.leave(orderRoom);
-        console.log(`Socket ${socket.id} left order room: ${orderRoom}`);
-      }
+      if (orderId) socket.leave(`order_${orderId}`);
     });
 
-    // Listen for explicit join branch update room
+    // The shared update room is for Super Admins only (they are put in it at
+    // connect); others receive their own company's / branch's events anyway.
     socket.on("join_branch_updates", () => {
-      socket.join(BRANCH_UPDATE_ROOM);
-      console.log(`Socket ${socket.id} explicitly joined BRANCH_UPDATE_ROOM`);
-      socket.emit("branch_updates_joined", { room: BRANCH_UPDATE_ROOM });
+      if (roleId === ROLES.SUPER_ADMIN) {
+        socket.emit("branch_updates_joined", { room: BRANCH_UPDATE_ROOM });
+      }
     });
 
     socket.emit("socket:ready", {
@@ -374,28 +389,61 @@ export const getIO = () => {
   return io;
 };
 
+// Which branch / company an event is about, read from its payload
+function eventScope(payload) {
+  const p = payload || {};
+  const nested = p.order || p.data || p.product || p.branch_product || {};
+  return {
+    branchId: p.b_id ?? p.B_id ?? p.branch_id ?? p.branchId ?? nested.b_id ?? nested.B_id ?? nested.branch_id ?? null,
+    companyId: p.com_id ?? p.company_id ?? nested.com_id ?? nested.company_id ?? null,
+  };
+}
+
+const branchCompanyCache = new Map();
+async function companyOfBranch(branchId) {
+  if (branchCompanyCache.has(String(branchId))) return branchCompanyCache.get(String(branchId));
+  try {
+    const { rows } = await pool.query('SELECT com_id FROM "Branch" WHERE "B_id" = $1', [branchId]);
+    const comId = rows[0]?.com_id ?? null;
+    if (comId != null) branchCompanyCache.set(String(branchId), comId);
+    return comId;
+  } catch {
+    return null;
+  }
+}
+
+// Delivers an event that used to go to every company to the Super Admins and
+// to the company / branch the event belongs to.
+async function emitToTenant(eventName, payload) {
+  const { branchId, companyId: payloadCompanyId } = eventScope(payload);
+  const rooms = [SUPER_ADMIN_ROOM];
+  if (branchId != null) rooms.push(getBranchScopeRoom(branchId));
+  const companyId = payloadCompanyId ?? (branchId != null ? await companyOfBranch(branchId) : null);
+  if (companyId != null) rooms.push(getCompanyRoom(companyId));
+  if (branchId == null && companyId == null) {
+    console.warn(`Socket event ${eventName} has no branch or company; sent to Super Admins only`);
+  }
+  io.to(rooms).emit(eventName, payload);
+}
+
 export const emitSocketEvent = (eventName, payload, options = {}) => {
   if (!io) {
     console.warn(`Socket.io not initialized, cannot emit ${eventName}`);
     return false;
   }
 
-  // Debug logging when not in production
+  // Debug logging when not in production: event and room only, never the data
   if (process.env.NODE_ENV !== "production") {
-    try {
-      const roomInfo = options.room ? ` to room=${options.room}` : " to all";
-      console.log(`Socket emit -> ${eventName}${roomInfo}`, JSON.stringify(payload, null, 2));
-    } catch (e) {
-      // ignore logging errors
-    }
+    console.log(`Socket emit -> ${eventName}${options.room ? ` to room=${options.room}` : " to tenant"}`);
   }
 
-  if (options.room) {
-    io.to(options.room).emit(eventName, payload);
+  // No room, or a room shared by all companies: deliver by company / branch
+  if (!options.room || SHARED_ROOMS.has(options.room)) {
+    emitToTenant(eventName, payload).catch((err) => console.error("Socket emit error:", err.message));
     return true;
   }
 
-  io.emit(eventName, payload);
+  io.to(options.room).emit(eventName, payload);
   return true;
 };
 

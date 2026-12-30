@@ -2,6 +2,7 @@
 import pool from "../config/database.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { BRANCH_SOCKET_ROOM, emitSocketEvent, SOCKET_EVENTS } from "../utils/socket.js";
+import { assertBranchAccess, isSuperAdmin } from "../utils/scope.js";
 
 import { isUuid, parseId } from "../utils/ids.js";
 function getActorMeta(req) {
@@ -95,12 +96,15 @@ export async function getBranches(req, res, next) {
 
     const params = [];
 
-    if (role_id === ROLES.ADMIN && com_id != null) {
+    if (role_id === ROLES.SUPER_ADMIN) {
+      // all companies
+    } else if (role_id === ROLES.ADMIN) {
       query += ` WHERE b."com_id" = $1`;
-      params.push(com_id);
-    } else if (role_id === ROLES.BRANCH_ADMIN && b_id != null) {
+      params.push(com_id ?? null);
+    } else {
+      // Branch Admin, Cashier, ...: only their own branch
       query += ` WHERE b."B_id" = $1`;
-      params.push(b_id);
+      params.push(b_id ?? null);
     }
 
     query += ` ORDER BY b."B_id"`;
@@ -153,10 +157,10 @@ export async function getBranchById(req, res, next) {
 
     const queryParams = [branchId];
 
-    // Add company filter for admin users
-    if (role_id === ROLES.ADMIN && com_id != null) {
+    // Admins only see branches of their own company
+    if (role_id === ROLES.ADMIN) {
       query += ` AND b."com_id" = $2`;
-      queryParams.push(parseId(com_id));
+      queryParams.push(com_id ?? null);
     }
 
     const result = await pool.query(query, queryParams);
@@ -177,7 +181,9 @@ export async function getBranchById(req, res, next) {
 // POST /api/branches
 export async function createBranch(req, res, next) {
   try {
-    const { B_name, B_email, B_conNo, B_address, com_id } = req.body;
+    const { B_name, B_email, B_conNo, B_address } = req.body;
+    // An Admin can only create branches in their own company
+    const com_id = isSuperAdmin(req) ? req.body.com_id : req.user?.com_id;
 
     const errors = validateBranchFields({
       B_name,
@@ -301,7 +307,11 @@ export async function updateBranch(req, res, next) {
       throw new Error("Invalid branch ID.");
     }
 
-    const { B_name, B_email, B_conNo, B_address, com_id, status, B_status } = req.body;
+    await assertBranchAccess(req, id); // must be a branch of the user's company
+
+    const { B_name, B_email, B_conNo, B_address, status, B_status } = req.body;
+    // Only a Super Admin may move a branch to another company
+    const com_id = isSuperAdmin(req) ? req.body.com_id : undefined;
     // Accept both 'status' and 'B_status' from the client
     const newStatus = B_status !== undefined ? B_status : status;
 
@@ -483,6 +493,8 @@ export async function deleteBranch(req, res, next) {
       res.status(400);
       throw new Error("Invalid branch ID.");
     }
+
+    await assertBranchAccess(req, id); // must be a branch of the user's company
 
     // Get branch info before deleting for emitting event
     const branchInfo = await pool.query(

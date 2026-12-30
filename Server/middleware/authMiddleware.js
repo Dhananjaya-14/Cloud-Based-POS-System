@@ -41,6 +41,8 @@ export function requireAuth(req, res, next) {
 
   try {
     const decoded = verifyAccessToken(token);
+    // Always a number, so every role check can compare with ===
+    if (decoded.role_id != null) decoded.role_id = Number(decoded.role_id);
     req.user = decoded;
     return next();
   } catch (err) {

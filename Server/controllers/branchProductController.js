@@ -1,4 +1,5 @@
 import pool from "../config/database.js";
+import { convertRecipeQty as convertQty } from "../utils/units.js";
 import { ROLES } from "../middleware/authMiddleware.js";
 import { getIO, SOCKET_EVENTS, getBranchInventoryRoom } from "../utils/socket.js";
 
@@ -99,34 +100,6 @@ function isNonNegativeNumber(value) {
 // RECIPE INGREDIENT HELPERS
 // ─────────────────────────────────────────────
 
-/**
- * Converts a recipe quantity from recipe unit to raw-material stock unit.
- */
-function convertQty(recipeQty, recipeUnit, stockUnit) {
-  const rUnit = String(recipeUnit || "").toLowerCase().trim();
-  const sUnit = String(stockUnit || "").toLowerCase().trim();
-  if (rUnit === sUnit || !rUnit || !sUnit) return recipeQty;
-  if (rUnit === "g" && sUnit === "kg") return recipeQty / 1000;
-  if (rUnit === "mg" && sUnit === "g") return recipeQty / 1000;
-  if (rUnit === "mg" && sUnit === "kg") return recipeQty / 1_000_000;
-  if (rUnit === "kg" && sUnit === "g") return recipeQty * 1000;
-  if (rUnit === "ml" && sUnit === "l") return recipeQty / 1000;
-  if (rUnit === "l" && sUnit === "ml") return recipeQty * 1000;
-  if (rUnit === "pcs" && sUnit === "dozen") return recipeQty / 12;
-  if (rUnit === "units" && sUnit === "dozen") return recipeQty / 12;
-  return recipeQty;
-}
-
-/**
- * Deducts or restores raw-material stock according to the product's recipe.
- * Called when a branch admin adds, updates, or removes pre-made product batches.
- *
- * @param {object} client    - pg transaction client (must be inside BEGIN)
- * @param {number} pro_id    - base product ID (used to look up RECIPE)
- * @param {number} b_id      - branch ID (scopes branch-level raw materials)
- * @param {number} quantity  - number of product units being added/removed
- * @param {"subtract"|"add"} operation
- */
 async function adjustRecipeIngredients(client, pro_id, b_id, quantity, operation) {
   const recipesResult = await client.query(
     `SELECT

@@ -399,6 +399,9 @@ export function activityLogger(req, res, next) {
             module_name: insertedRow.module_name,
             description: insertedRow.description,
             created_at: insertedRow.created_at,
+            // so the event reaches only this company's / branch's screens
+            com_id: userContext.com_id ?? null,
+            b_id: userContext.b_id ?? null,
           },
           { room: BRANCH_SOCKET_ROOM },
         );

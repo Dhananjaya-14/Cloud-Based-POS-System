@@ -9,21 +9,28 @@ import {
     getCashierPerformanceReport
 } from "./reportController.js";
 
-import { requireAuth } from "../../middleware/authMiddleware.js"
+import {
+  requireAuth,
+  requireAdmin,
+  requireBranchAdminOrAdmin,
+  requireCashierOrAbove,
+} from "../../middleware/authMiddleware.js";
 import { requireModule } from "../../middleware/saasMiddleware.js";
-;
+import { scopeBodyBranch, scopeBodyCompany } from "../../utils/scope.js";
 
 const router = express.Router();
 
 router.use(requireAuth);
 router.use(requireModule("has_reports"));
 
-router.post("/sales", getSalesSummaryReport);
-router.post("/productsales",getProductSalesReport);
-router.post("/rawmaterialstock", getRawMaterialStockReport);
-router.post("/rawmaterialconsumption", getRawMaterialConsumptionReport);
-router.post("/salesdetails",getSalesDetailsReport);
-router.post("/branchsales",getBranchWiseSalesReport);
-router.post("/cashierperformance", getCashierPerformanceReport);
+// The branch / company in the request is checked against the login, and
+// branch-level roles always get their own branch.
+router.post("/sales", requireBranchAdminOrAdmin, scopeBodyBranch, getSalesSummaryReport);
+router.post("/productsales", requireBranchAdminOrAdmin, scopeBodyBranch, getProductSalesReport);
+router.post("/rawmaterialstock", requireBranchAdminOrAdmin, scopeBodyBranch, getRawMaterialStockReport);
+router.post("/rawmaterialconsumption", requireBranchAdminOrAdmin, scopeBodyBranch, getRawMaterialConsumptionReport);
+router.post("/salesdetails", requireCashierOrAbove, scopeBodyBranch, getSalesDetailsReport);
+router.post("/branchsales", requireAdmin, scopeBodyCompany, getBranchWiseSalesReport);
+router.post("/cashierperformance", requireBranchAdminOrAdmin, scopeBodyBranch, getCashierPerformanceReport);
 
 export default router;

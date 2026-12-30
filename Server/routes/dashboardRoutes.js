@@ -1,7 +1,10 @@
 import express from "express";
-const router = express.Router();
-import {getCashierDashboardStats} from "../controllers/dashboardController.js";
+import { getCashierDashboardStats } from "../controllers/dashboardController.js";
+import { requireAuth, requireCashierOrAbove } from "../middleware/authMiddleware.js";
 
+const router = express.Router();
+
+router.use(requireAuth, requireCashierOrAbove);
 
 router.get("/stats", getCashierDashboardStats);
 

@@ -1,4 +1,15 @@
 import pool from "../config/database.js";
+import { ROLES } from "../middleware/authMiddleware.js";
+
+// Built-in roles are referenced by number in the permission checks, so
+// renaming or deleting them would break access rules.
+const PROTECTED_ROLE_IDS = Object.values(ROLES);
+function assertNotBuiltIn(res, id, action) {
+  if (PROTECTED_ROLE_IDS.includes(Number(id))) {
+    res.status(403);
+    throw new Error(`Built-in roles cannot be ${action}.`);
+  }
+}
 
 // GET /api/roles
 export async function getRoles(req, res, next) {
@@ -99,6 +110,7 @@ export async function updateRole(req, res, next) {
       res.status(400);
       return next(new Error("Invalid role ID"));
     }
+    assertNotBuiltIn(res, id, "renamed");
 
     if (!role_name || typeof role_name !== "string") {
       res.status(400);
@@ -164,6 +176,7 @@ export async function deleteRole(req, res, next) {
       res.status(400);
       return next(new Error("Invalid role ID"));
     }
+    assertNotBuiltIn(res, id, "deleted");
 
     const result = await pool.query(
       'DELETE FROM "Role" WHERE role_id = $1 RETURNING role_id',

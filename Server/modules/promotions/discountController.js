@@ -1,4 +1,5 @@
 import pool from "../../config/database.js";
+import { assertBranchAccess, branchScopeSql, getBranchCompanyId, httpError, assertOrderAccess, resolveBranchId } from "../../utils/scope.js";
 
 import { isUuid, parseId } from "../../utils/ids.js";
 // ─────────────────────────────────────────────
@@ -195,6 +196,14 @@ function calculateDiscountAmount(discount, orderAmount) {
 // CONTROLLERS
 // ─────────────────────────────────────────────
 
+// Loads a discount and checks it belongs to a branch the user may access.
+// (A discount of another company is reported as "not found".)
+async function assertDiscountAccess(req, id) {
+  const { rows } = await pool.query("SELECT b_id FROM discount WHERE discount_id = $1", [id]);
+  if (!rows.length) throw httpError(404, "Discount not found.");
+  await assertBranchAccess(req, rows[0].b_id);
+}
+
 // GET /api/discounts
 export const getDiscounts = async (req, res, next) => {
   try {
@@ -212,6 +221,7 @@ export const getDiscounts = async (req, res, next) => {
       query += ` AND is_active = $${params.length}`;
     }
     if (branch_id) {
+      await assertBranchAccess(req, branch_id);
       params.push(branch_id);
       query += ` AND b_id = $${params.length}`;
     }
@@ -219,6 +229,10 @@ export const getDiscounts = async (req, res, next) => {
       params.push(company_id);
       query += ` AND "Com_id" = $${params.length}`;
     }
+    // Only discounts of the user's own branch / company
+    const scope = branchScopeSql(req, "b_id", params.length + 1);
+    query += ` ${scope.sql}`;
+    params.push(...scope.params);
 
     query += " ORDER BY discount_id DESC";
 
@@ -248,6 +262,7 @@ export const getDiscountById = async (req, res, next) => {
       return res
         .status(404)
         .json({ success: false, message: "Discount not found." });
+    await assertBranchAccess(req, rows[0].b_id);
 
     res.json({ success: true, data: rows[0] });
   } catch (err) {
@@ -285,10 +300,14 @@ export const createDiscount = async (req, res, next) => {
       points_required = null,
       Bpro_id, // NOT NULL in DB — required, no default
       b_id, // NOT NULL in DB — required, no default
-      Com_id = null,
+      Com_id: _bodyCompany = null,
       or_id = null,
       cust_id = null,
     } = req.body;
+
+    // The branch must be the user's; the company is the branch's, never the request's
+    await assertBranchAccess(req, b_id);
+    const Com_id = await getBranchCompanyId(b_id);
 
     const { rows } = await pool.query(
       `INSERT INTO discount (
@@ -353,6 +372,8 @@ export const updateDiscount = async (req, res, next) => {
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
 
+    await assertDiscountAccess(req, id);
+
     // Re-use create validation (isUpdate=false) so all required fields are enforced
     const errors = validateDiscountBody(req.body, false);
     if (errors.length) return res.status(422).json({ success: false, errors });
@@ -381,10 +402,14 @@ export const updateDiscount = async (req, res, next) => {
       points_required = null,
       Bpro_id,
       b_id,
-      Com_id = null,
+      Com_id: _bodyCompany = null,
       or_id = null,
       cust_id = null,
     } = req.body;
+
+    // The branch must be the user's; the company is the branch's, never the request's
+    await assertBranchAccess(req, b_id);
+    const Com_id = await getBranchCompanyId(b_id);
 
     const { rows } = await pool.query(
       `UPDATE discount SET
@@ -472,6 +497,8 @@ export const patchDiscount = async (req, res, next) => {
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
 
+    await assertDiscountAccess(req, id);
+
     const errors = validateDiscountBody(req.body, true);
     if (errors.length) return res.status(422).json({ success: false, errors });
 
@@ -500,7 +527,6 @@ export const patchDiscount = async (req, res, next) => {
       points_required: "points_required",
       Bpro_id: '"Bpro_id"',
       b_id: "b_id",
-      Com_id: '"Com_id"',
       or_id: "or_id",
       cust_id: "cust_id",
     };
@@ -513,6 +539,13 @@ export const patchDiscount = async (req, res, next) => {
         params.push(req.body[field] ?? null);
         setClauses.push(`${col} = $${params.length}`);
       }
+    }
+
+    // Moving a discount to another branch: the user must own that branch too
+    if ("b_id" in req.body) {
+      await assertBranchAccess(req, req.body.b_id);
+      params.push(await getBranchCompanyId(req.body.b_id));
+      setClauses.push(`"Com_id" = $${params.length}`);
     }
 
     if (!setClauses.length)
@@ -556,6 +589,8 @@ export const deleteDiscount = async (req, res, next) => {
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
 
+    await assertDiscountAccess(req, id);
+
     const { rowCount } = await pool.query(
       "DELETE FROM discount WHERE discount_id = $1",
       [id],
@@ -582,6 +617,8 @@ export const toggleDiscount = async (req, res, next) => {
         .status(400)
         .json({ success: false, message: "Invalid discount ID." });
 
+    await assertDiscountAccess(req, id);
+
     const { rows } = await pool.query(
       `UPDATE discount
          SET is_active = NOT is_active
@@ -607,11 +644,21 @@ export const applyDiscount = async (req, res, next) => {
     const {
       coupon_code,
       discount_id,
-      order_amount,
+      order_amount: requestedAmount,
+      or_id,
       branch_id,
       customer_id,
       loyalty_points = 0,
     } = req.body;
+
+    // With an order ID the amount is read from the stored order; the amount
+    // sent by the device is only used when no order is given.
+    let order_amount = requestedAmount;
+    if (or_id) {
+      await assertOrderAccess(req, or_id);
+      const orderRes = await pool.query('SELECT or_totalcost FROM "ORDER" WHERE or_id = $1', [or_id]);
+      order_amount = orderRes.rows[0]?.or_totalcost;
+    }
 
     const errors = [];
     if (!coupon_code && !discount_id)
@@ -637,6 +684,7 @@ export const applyDiscount = async (req, res, next) => {
         .json({ success: false, message: "Discount not found." });
 
     const discount = rows[0];
+    await assertBranchAccess(req, discount.b_id);
 
     if (discount.b_id && branch_id && discount.b_id !== parseId(branch_id))
       return res.status(403).json({
@@ -716,6 +764,10 @@ export const redeemDiscount = async (req, res, next) => {
       errors.push("discount_amount must be a non-negative number.");
     if (errors.length) return res.status(422).json({ success: false, errors });
 
+    // The discount and the order must both belong to the user's branch / company
+    await assertDiscountAccess(req, id);
+    await assertOrderAccess(req, or_id);
+
     await client.query("BEGIN");
 
     const { rows } = await client.query(
@@ -775,6 +827,7 @@ export const validateCoupon = async (req, res, next) => {
         .json({ success: false, valid: false, message: "Coupon not found." });
 
     const discount = rows[0];
+    await assertBranchAccess(req, discount.b_id);
 
     if (discount.b_id && branch_id && discount.b_id !== parseId(branch_id))
       return res.status(403).json({
@@ -852,6 +905,10 @@ export const getActiveDiscountsToday = async (req, res, next) => {
       params.push(company_id);
       query += ` AND ("Com_id" = $${params.length} OR "Com_id" IS NULL)`;
     }
+    // Only discounts of the user's own branch / company
+    const scope = branchScopeSql(req, "b_id", params.length + 1);
+    query += ` ${scope.sql}`;
+    params.push(...scope.params);
 
     query += " ORDER BY discount_id DESC";
 
@@ -873,13 +930,16 @@ export const checkComboDiscount = async (req, res, next) => {
         errors: ["branch_product_ids must be a non-empty array."],
       });
 
+    // Branch-level roles always use their own branch
+    const scopedBranchId = await resolveBranchId(req, branch_id);
+
     const { rows } = await pool.query(
       `SELECT * FROM discount
        WHERE discount_type = 'combo'
          AND is_active = true
-         AND "Bpro_id" = ANY($1::uuid[])
-         AND (b_id = $2 OR b_id IS NULL)`,
-      [branch_product_ids, branch_id ?? null],
+         AND "Bpro_id" = ANY($1::int[])
+         AND b_id = $2`,
+      [branch_product_ids, scopedBranchId ?? null],
     );
 
     const now = new Date();
@@ -908,6 +968,9 @@ export const getDiscountStats = async (req, res, next) => {
       params.push(company_id);
       where += ` AND "Com_id" = $${params.length}`;
     }
+    const scope = branchScopeSql(req, "b_id", params.length + 1);
+    where += ` ${scope.sql}`;
+    params.push(...scope.params);
 
     const { rows } = await pool.query(
       `SELECT

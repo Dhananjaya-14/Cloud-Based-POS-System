@@ -366,3 +366,6 @@ CREATE TABLE IF NOT EXISTS public.activity_log (
 );
 
 COMMIT;
+
+-- Invoice numbers (MON-KAN-000001)
+\ir migrations/001_invoice_no.sql

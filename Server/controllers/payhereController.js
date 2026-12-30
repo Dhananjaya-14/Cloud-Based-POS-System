@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import pool from "../config/database.js";
 import { getIO, getCashierSocketRoom } from "../utils/socket.js";
+import { assertOrderAccess } from "../utils/scope.js";
 
 const md5Upper = (str) =>
   crypto.createHash("md5").update(str).digest("hex").toUpperCase();
@@ -10,24 +11,37 @@ const PAYHERE_CHECKOUT_URL =
     ? "https://www.payhere.lk/pay/checkout"
     : "https://sandbox.payhere.lk/pay/checkout";
 
-// ─── In-memory token store (token → payment params, expires in 10 min) ────────
-// For production you can move this to Redis or a DB table.
-const pendingPayments = new Map();
+// ─── Pending payment links (token → payment params, valid for 10 minutes) ─────
+// Stored in the database so links survive a restart and work when more than
+// one server is running.
+export async function ensurePayherePendingTable() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payhere_pending (
+      token      UUID PRIMARY KEY,
+      params     JSONB NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL
+    )
+  `);
+}
 
-const storeToken = (token, data) => {
-  pendingPayments.set(token, { ...data, expiresAt: Date.now() + 10 * 60 * 1000 });
-  // Auto-cleanup after 10 minutes
-  setTimeout(() => pendingPayments.delete(token), 10 * 60 * 1000);
+const storeToken = async (token, data) => {
+  await pool.query(
+    `INSERT INTO payhere_pending (token, params, expires_at)
+     VALUES ($1, $2, NOW() + INTERVAL '10 minutes')`,
+    [token, JSON.stringify(data)],
+  );
+  // Remove links that have expired
+  pool.query(`DELETE FROM payhere_pending WHERE expires_at < NOW()`).catch(() => {});
 };
 
-const getToken = (token) => {
-  const entry = pendingPayments.get(token);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    pendingPayments.delete(token);
-    return null;
-  }
-  return entry;
+const getToken = async (token) => {
+  // Not a UUID → cannot exist (and would make the query fail)
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return null;
+  const { rows } = await pool.query(
+    `SELECT params FROM payhere_pending WHERE token = $1 AND expires_at > NOW()`,
+    [token],
+  );
+  return rows[0]?.params ?? null;
 };
 
 // ─── POST /api/payhere/initiate ───────────────────────────────────────────────
@@ -38,14 +52,19 @@ export async function initiatePayHerePayment(req, res, next) {
   try {
     // `amount` from the client is ignored — PayHere is charged the order's
     // server-calculated total (or_totalCostWtax).
-    const { order_id, order_description, cashier_uid } = req.body;
+    const { order_id, order_description } = req.body;
+    // The cashier who gets the confirmation is the logged-in user, not a value from the request
+    const cashier_uid = req.user?.u_id;
 
     if (!order_id || !cashier_uid) {
       return res.status(422).json({
         success: false,
-        message: "order_id and cashier_uid are required",
+        message: "order_id is required",
       });
     }
+
+    // The order must belong to the user's branch / company
+    await assertOrderAccess(req, order_id);
 
     const orderRes = await pool.query(
       `SELECT "or_totalCostWtax" FROM "ORDER" WHERE or_id = $1`,
@@ -103,7 +122,7 @@ export async function initiatePayHerePayment(req, res, next) {
 
     // Create a short-lived token so the QR page can retrieve these params
     const token = crypto.randomUUID();
-    storeToken(token, payhereParams);
+    await storeToken(token, payhereParams);
 
     // The QR will encode this URL — when scanned, it auto-submits the form to PayHere
     const payment_url = `${notifyBase}/api/payhere/pay/${token}`;
@@ -117,7 +136,7 @@ export async function initiatePayHerePayment(req, res, next) {
 // ------------- GET /api/payhere/pay/:token-----------------------
 export async function getPayherePage(req, res) {
   const { token } = req.params;
-  const data = getToken(token);
+  const data = await getToken(token);
 
   if (!data) {
     return res.status(410).send(`
@@ -217,6 +236,16 @@ export async function payhereNotify(req, res) {
     } = req.body;
 
     const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET?.trim();
+    if (!merchantSecret) {
+      console.error("[PayHere] PAYHERE_MERCHANT_SECRET is not set; notification ignored");
+      return res.status(200).send("OK");
+    }
+
+    // The notification must be for our own merchant account
+    if (String(merchant_id) !== process.env.PAYHERE_MERCHANT_ID?.trim()) {
+      console.warn("[PayHere] Notify for a different merchant ID ignored");
+      return res.status(200).send("OK");
+    }
 
     // ------ Verify the signature ---------
     const localHash = md5Upper(
@@ -234,8 +263,40 @@ export async function payhereNotify(req, res) {
       try {
         await client.query("BEGIN");
 
+        // Lock the order: repeated notifications for it are handled one at a time
+        const orderRes = await client.query(
+          `SELECT "or_totalCostWtax" AS total, or_status FROM "ORDER" WHERE or_id = $1 FOR UPDATE`,
+          [order_id]
+        );
+        if (!orderRes.rows.length) {
+          await client.query("ROLLBACK");
+          console.warn(`[PayHere] Notify for unknown order ${order_id} ignored`);
+          return res.status(200).send("OK");
+        }
+
+        const paidRes = await client.query(
+          `SELECT COALESCE(SUM(pay_amount), 0) AS paid FROM "Payment" WHERE or_id = $1 AND pay_status = 'paid'`,
+          [order_id]
+        );
+        const dueCents = Math.round(Number(orderRes.rows[0].total) * 100) - Math.round(Number(paidRes.rows[0].paid) * 100);
+        const paidNowCents = Math.round(parseFloat(payhere_amount) * 100);
+
+        // Already paid in full: this is a repeated notification, count it only once
+        if (dueCents <= 0) {
+          await client.query("ROLLBACK");
+          console.log(`[PayHere] Duplicate notification for order ${order_id} ignored`);
+          return res.status(200).send("OK");
+        }
+        // The amount and currency must match what the order is owed
+        if (payhere_currency !== "LKR" || paidNowCents !== dueCents) {
+          await client.query("ROLLBACK");
+          console.warn(`[PayHere] Order ${order_id}: amount/currency mismatch (${payhere_amount} ${payhere_currency}, due ${(dueCents / 100).toFixed(2)}); not recorded`);
+          return res.status(200).send("OK");
+        }
+
+        // A parked (held) order is released to the kitchen once it is paid
         await client.query(
-          `UPDATE "ORDER" SET or_status = 'pending' WHERE or_id = $1`,
+          `UPDATE "ORDER" SET or_status = 'pending' WHERE or_id = $1 AND or_status = 'hold'`,
           [order_id]
         );
 

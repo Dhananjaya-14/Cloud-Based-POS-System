@@ -3,6 +3,45 @@ import { body, param, query, validationResult } from "express-validator";
 import pool from "../config/database.js";
 import { emitSocketEvent, ADMIN_PAYMENT_ROOM, SOCKET_EVENTS } from "../utils/socket.js";
 import { releaseTableIfNoOpenOrders } from "../utils/tableOccupancy.js";
+import { assertOrderAccess, branchScopeSql, httpError } from "../utils/scope.js";
+import { openDrawerFor } from "../utils/cashDrawer.js";
+
+// The amount of a payment is checked against the order total on the server
+// (never trust the amount sent by the device). Everything in cents.
+//   - a payment can never push the paid total above the order total
+//   - a paid payment that is not part of a split must settle what is still due
+async function assertPaymentAmount(db, orderId, amount, method, status, excludePaymentId = null) {
+  const orderRes = await db.query(
+    `SELECT "or_totalCostWtax" AS total FROM "ORDER" WHERE or_id = $1 FOR UPDATE`,
+    [orderId],
+  );
+  if (!orderRes.rows.length) throw httpError(404, "Order not found");
+
+  const paidRes = await db.query(
+    `SELECT COALESCE(SUM(pay_amount), 0) AS paid
+       FROM "Payment"
+      WHERE or_id = $1 AND pay_status = 'paid' AND ($2::int IS NULL OR p_id <> $2)`,
+    [orderId, excludePaymentId],
+  );
+
+  const totalCents = Math.round(Number(orderRes.rows[0].total) * 100);
+  const paidCents = Math.round(Number(paidRes.rows[0].paid) * 100);
+  const dueCents = totalCents - paidCents;
+  const amountCents = Math.round(Number(amount) * 100);
+
+  if (status === "paid" && dueCents <= 0) {
+    throw httpError(400, "This order is already fully paid.");
+  }
+  if (amountCents > dueCents) {
+    throw httpError(400, `The amount is more than what is still due on this order (${(dueCents / 100).toFixed(2)}).`);
+  }
+  if (status === "paid" && method !== "split" && amountCents !== dueCents) {
+    throw httpError(
+      400,
+      `The amount must match what is due on this order (${(dueCents / 100).toFixed(2)}). Use a split payment to pay part of the bill.`,
+    );
+  }
+}
 
 import { parseId } from "../utils/ids.js";
 // ─── DB-Aligned Constants ─────────────────────────────────────────────────────
@@ -239,6 +278,14 @@ export async function getPayments(req, res, next) {
       values.push(amount_max);
     }
 
+    // Only payments of orders in the user's branch / company
+    const scope = branchScopeSql(req, "o.b_id", idx);
+    if (scope.sql) {
+      conditions.push(`or_id IN (SELECT o.or_id FROM "ORDER" o WHERE TRUE ${scope.sql})`);
+      values.push(...scope.params);
+      idx += scope.params.length;
+    }
+
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [
@@ -291,6 +338,7 @@ export async function getPaymentById(req, res, next) {
         .status(404)
         .json({ success: false, message: "Payment not found" });
     }
+    await assertOrderAccess(req, rows[0].or_id);
 
     res.json({ success: true, data: formatPayment(rows[0]) });
   } catch (err) {
@@ -395,7 +443,10 @@ export async function createPayment(req, res, next) {
     // Balance (change) to return to the customer — always computed server-side
     const pay_balance = calcBalance(pay_amount_received, pay_amount);
 
+    await assertOrderAccess(req, or_id, client);
+
     await client.query('BEGIN');
+    await assertPaymentAmount(client, or_id, pay_amount, pay_method, pay_status);
 
     const paymentResult = await client.query(
       `INSERT INTO "Payment" (pay_method, pay_status, pay_date, pay_amount, pay_amount_received, pay_balance, or_id)
@@ -425,9 +476,13 @@ export async function createPayment(req, res, next) {
       emitSocketEvent(SOCKET_EVENTS.TABLE_UPDATED, { table_id: updatedTableId, table_status: 'available', branch_id: branchId }, { room: `branch-updates` });
     }
 
-    res.status(201).json({ success: true, data: formatPayment(paymentResult.rows[0]) });
+    // Cash received and saved: open the drawer so the cashier can give change
+    const drawer =
+      pay_method === "cash" && pay_status === "paid" ? await openDrawerFor(req.user.u_id) : "disabled";
+
+    res.status(201).json({ success: true, data: formatPayment(paymentResult.rows[0]), drawer });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     handleDbError(err, res, next);
   } finally {
     client.release();
@@ -544,10 +599,20 @@ export async function updatePayment(req, res, next) {
 
     // Retrieve current status to detect transition
     const { rows: prevRows } = await pool.query(
-      'SELECT pay_status, pay_amount_received FROM "Payment" WHERE p_id = $1',
+      'SELECT pay_status, pay_amount_received, or_id FROM "Payment" WHERE p_id = $1',
       [id]
     );
+    if (!prevRows.length) {
+      return res.status(404).json({ success: false, message: "Payment not found" });
+    }
     const prevStatus = prevRows[0]?.pay_status;
+
+    // The payment's current order and the one it is being moved to must both be accessible
+    await assertOrderAccess(req, prevRows[0].or_id);
+    if (String(or_id) !== String(prevRows[0].or_id)) await assertOrderAccess(req, or_id);
+    if (["paid", "pending"].includes(pay_status)) {
+      await assertPaymentAmount(pool, or_id, pay_amount, pay_method, pay_status, Number(id));
+    }
 
     // Cash tender: use the new value if sent, otherwise keep the stored one.
     // Non-cash payments never carry a tender or change.
@@ -608,9 +673,12 @@ export async function updatePayment(req, res, next) {
     const payment = formatPayment(rows[0]);
 
       // Emit socket event to all clients for real-time updates across roles
-      emitSocketEvent("payment:completed", payment);
+      // (the order's branch is added so the event reaches only that branch's company)
+      const orderOfPayment = await pool.query('SELECT b_id FROM "ORDER" WHERE or_id = $1', [rows[0].or_id]);
+      const paymentEvent = { ...payment, b_id: orderOfPayment.rows[0]?.b_id ?? null };
+      emitSocketEvent("payment:completed", paymentEvent);
       // Also emit to admin payment room for admin-specific listeners
-      emitSocketEvent("payment:completed", payment, { room: ADMIN_PAYMENT_ROOM });
+      emitSocketEvent("payment:completed", paymentEvent, { room: ADMIN_PAYMENT_ROOM });
 
     res.json({ success: true, data: payment });
   } catch (err) {
@@ -649,6 +717,9 @@ export const deletePaymentValidation = [
 
 export async function deletePayment(req, res, next) {
   try {
+    const existing = await pool.query('SELECT or_id FROM "Payment" WHERE p_id = $1', [req.params.id]);
+    if (existing.rows.length) await assertOrderAccess(req, existing.rows[0].or_id);
+
     const { rows } = await pool.query(
       'DELETE FROM "Payment" WHERE p_id = $1 RETURNING p_id',
       [req.params.id],
