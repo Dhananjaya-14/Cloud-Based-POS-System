@@ -174,11 +174,11 @@ const [filters, setFilters] = useState({
             {!loading && filtered.length === 0 ? <div className="p-20 text-center">
                 <p className="m-0 text-[15px] font-bold text-[#071E38]">{t("branch_admin.no_transaction_history_for_this_branch", "No transaction history for this branch.")}</p>
                 <p className="m-0 mt-1 text-[13px] text-[#5B6470]">{t("branch_admin.try_a_different_date_range_or_clearing_f", "Try a different date range or clearing filters.")}</p>
-              </div> : <TransactionTable data={filtered} loading={loading} pageSize={pageSize} onView={item => setSelected(item)} />}
+              </div> : <TransactionTable data={filtered} loading={loading} pageSize={pageSize} onView={item => setSelected({ item, mode: "view" })} onReceipt={item => setSelected({ item, mode: "receipt" })} />}
           </div>
         </main>
       </div>
 
-      {selected && <TransactionDetailsModal item={selected} onClose={() => setSelected(null)} />}
+      {selected && <TransactionDetailsModal item={selected.item ?? selected} mode={selected.mode || "view"} onClose={() => setSelected(null)} />}
     </div>;
 }

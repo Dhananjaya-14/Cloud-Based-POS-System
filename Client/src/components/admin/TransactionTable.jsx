@@ -4,12 +4,14 @@ import React, { useMemo, useState } from "react";
 const thClass = "whitespace-nowrap border-b border-[#E7E3D8] bg-[#FBFAF7] px-[22px] py-3 text-[12px] font-semibold text-[#5B6470]";
 const tdClass = "whitespace-nowrap border-b border-[#E7E3D8] px-[22px] py-4 align-middle text-[13px]";
 const pagerBtnClass = "cursor-pointer rounded-[7px] border-[1.5px] border-[#E7E3D8] bg-white px-[13px] py-1.5 text-[12.5px] font-semibold text-[#071E38] transition-colors hover:border-[#0F9B8E] hover:text-[#0F9B8E] disabled:cursor-not-allowed disabled:text-[#9CA3AF] disabled:opacity-60 disabled:hover:border-[#E7E3D8]";
+const actionBtnClass = "cursor-pointer rounded-lg border-[1.5px] border-[#E7E3D8] bg-white px-3.5 py-[7px] text-[12.5px] font-semibold text-[#071E38] transition-colors hover:border-[#0F9B8E] hover:text-[#0F9B8E]";
 
 export default function TransactionTable({
   data = [],
   loading = false,
   pageSize = 10,
-  onView
+  onView,
+  onReceipt
 }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
@@ -86,8 +88,8 @@ export default function TransactionTable({
                   </td>
                   <td className={tdClass}>
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => onView && onView(row)} className="cursor-pointer rounded-lg border-[1.5px] border-[#E7E3D8] bg-white px-3.5 py-[7px] text-[12.5px] font-semibold text-[#071E38] transition-colors hover:border-[#0F9B8E] hover:text-[#0F9B8E]">{t("company_admin.receipt", "Receipt")}</button>
-                      <button type="button" onClick={() => onView && onView(row)} className="cursor-pointer rounded-lg border-[1.5px] border-[#071E38] bg-[#071E38] px-3.5 py-[7px] text-[12.5px] font-semibold text-white transition-colors hover:border-[#0F9B8E] hover:bg-[#0F9B8E]">{t("company_admin.view", "View")}</button>
+                      <button type="button" onClick={() => (onReceipt ? onReceipt(row) : onView && onView(row))} className={actionBtnClass}>{t("company_admin.receipt", "Receipt")}</button>
+                      <button type="button" onClick={() => onView && onView(row)} className={actionBtnClass}>{t("company_admin.view", "View")}</button>
                     </div>
                   </td>
                 </tr>;
