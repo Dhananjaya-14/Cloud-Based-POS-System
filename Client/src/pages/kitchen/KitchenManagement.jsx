@@ -465,6 +465,9 @@ const KitchenManagement = () => {
 		}, {});
 	}, [orderItems, branchProductMap]);
 
+	const hasSearchQuery = searchTerm.trim().length > 0;
+	const getNormalizedStatus = (order) => String(order?.or_status || "").trim().toLowerCase();
+
 	const filteredOrders = useMemo(() => {
 		const query = searchTerm.trim().toLowerCase();
 
@@ -476,12 +479,15 @@ const KitchenManagement = () => {
 		if (!query) return withKitchenPrep;
 
 		return withKitchenPrep.filter((order) => {
-			if (String(order.or_id ?? "").includes(query)) return true;
+			const rawOrderId = String(order.or_id ?? "").toLowerCase();
+			const formattedOrderId = `ord${String(order.or_id ?? "").padStart(5, "0").toLowerCase()}`;
+			if (rawOrderId.includes(query) || formattedOrderId.includes(query)) return true;
 
 			const items = itemsByOrderId[order.or_id] || [];
 			return items.some((item) => {
 				const product = branchProductMap[item.Bpro_id] || {};
-				return String(product.pro_name || "")
+				const itemName = product.pro_name || item.pro_name || item.product_name || item.name || "";
+				return String(itemName)
 					.toLowerCase()
 					.includes(query);
 			});
@@ -582,7 +588,7 @@ const KitchenManagement = () => {
 	const pendingOrders = useMemo(
 		() =>
 			[...filteredOrders]
-				.filter((order) => order.or_status === "pending")
+				.filter((order) => getNormalizedStatus(order) === "pending")
 				.sort((a, b) => {
 					const delta = getOrderTimestamp(a) - getOrderTimestamp(b);
 					if (delta !== 0) return delta;
@@ -613,7 +619,10 @@ const KitchenManagement = () => {
 	const preparingOrders = useMemo(
 		() =>
 			[...filteredOrders]
-				.filter((order) => order.or_status === "preparing")
+				.filter((order) => {
+					const status = getNormalizedStatus(order);
+					return status === "preparing" || status === "accepted";
+				})
 				.sort((a, b) => {
 					const delta = getAcceptedTimestamp(a) - getAcceptedTimestamp(b);
 					if (delta !== 0) return delta;
@@ -635,17 +644,20 @@ const KitchenManagement = () => {
 		[filteredOrders, completedTimes],
 	);
 
-	// Declined / Rejected orders: in order of decline (last 7 days only)
+	// Declined / Rejected orders: in order of decline (last 7 days only unless searching)
 	const rejectedOrders = useMemo(
 		() =>
 			[...filteredOrders]
-				.filter((order) => order.or_status === "cancelled" && isWithinLastDays(order, 7))
+				.filter((order) => {
+					const status = getNormalizedStatus(order);
+					return (status === "cancelled" || status === "declined" || status === "rejected") && (hasSearchQuery || isWithinLastDays(order, 7));
+				})
 				.sort((a, b) => {
 					const delta = getDeclinedTimestamp(b) - getDeclinedTimestamp(a);
 					if (delta !== 0) return delta;
 					return getOrderNumericId(b) - getOrderNumericId(a);
 				}),
-		[filteredOrders, declinedTimes],
+		[filteredOrders, declinedTimes, hasSearchQuery],
 	);
 
 	const renderOrderCard = (order) => {
@@ -758,7 +770,7 @@ const KitchenManagement = () => {
 	};
 
 	const renderOrderColumn = (title, ordersInColumn, columnKey) => {
-		const isCollapsed = collapsedColumns[columnKey];
+		const isCollapsed = hasSearchQuery ? false : collapsedColumns[columnKey];
 
 		const headerColors = {
 			pending:   { bg: "bg-[#FEF9EE]", border: "border-[#EFE3D0]", badge: "bg-[#FEF0C7] text-[#A16207]", chevron: "text-[#A16207]" },
@@ -1488,10 +1500,17 @@ const KitchenManagement = () => {
 								</div>
 							</div>
 						) : (
-							<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-								{renderOrderColumn(t("kitchen.received_orders", "Received Orders"), pendingOrders, "pending")}
-								{renderOrderColumn(t("kitchen.accepted_orders", "Accepted / Preparing"), preparingOrders, "accepted")}
-							</div>
+							<>
+								<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+									{renderOrderColumn(t("kitchen.received_orders", "Received Orders"), pendingOrders, "pending")}
+									{renderOrderColumn(t("kitchen.accepted_orders", "Accepted / Preparing"), preparingOrders, "accepted")}
+								</div>
+								{hasSearchQuery && (
+									<div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+										{renderOrderColumn(t("kitchen.declined_orders", "Declined Orders"), rejectedOrders, "rejected")}
+									</div>
+								)}
+							</>
 						)}
 					</div>
 				</main>
